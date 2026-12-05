@@ -1158,6 +1158,51 @@ class ScriptPlayer{
   stop(){this.stopped=true;this.gen++;this.paused=false;try{speechSynthesis.cancel()}catch(e){}}
   setVolume(v){this.volume=v}
 }
+
+/* Recorded neural-voice audio: audio/testNN_pK.mp3 + .json cues (captions, pauses). Falls back to browser voices. */
+class ClipPlayer{
+  constructor(id,parts,speakers,o){
+    this.id=id;this.parts=parts;this.speakers=speakers;this.o=o||{};this.pi=0;this.paused=false;this.stopped=false;this.done=false;
+    this.cues=[];this.a=new Audio();this.a.preload='auto';this.a.volume=o.volume==null?1:o.volume;this.bad=false;
+    this.a.addEventListener('ended',()=>this.next());
+    this.a.addEventListener('error',()=>this.fail());
+    this.a.addEventListener('timeupdate',()=>this.tick());
+  }
+  async start(){await this.load()}
+  async load(){
+    if(this.stopped)return;
+    const p=this.parts[this.pi];if(!p){this.finish();return}
+    const base=`audio/${this.id}_p${p.num}`;
+    try{if(!ClipPlayer.all)ClipPlayer.all=fetch('audio/cues.json').then(r=>{if(!r.ok)throw 0;return r.json()});const all=await ClipPlayer.all;const j=all[this.id+'_p'+p.num];if(!j)throw 0;this.cues=j.cues||[]}catch(e){ClipPlayer.all=null;return this.fail()}
+    if(this.stopped)return;
+    this.o.onPart&&this.o.onPart(this.pi);this.last=-1;
+    this.a.src=base+'.mp3';
+    if(this.paused)return;
+    this.a.play().catch(()=>{this.paused=true;this.o.onCaption&&this.o.onCaption('Press Resume to start the audio.');this.o.onChange&&this.o.onChange()});
+  }
+  tick(){
+    const t=this.a.currentTime;let k=-1;
+    for(let i=0;i<this.cues.length;i++){if(this.cues[i].t<=t)k=i;else break}
+    if(k===this.last)return;this.last=k;if(k<0||!this.o.onCaption)return;
+    const c=this.cues[k];
+    this.o.onCaption(c.pause!=null?'(Pause: time to look at the questions)':c.who+': '+c.text);
+  }
+  currentPause(){
+    const t=this.a.currentTime;
+    for(const c of this.cues){if(c.pause!=null&&t>=c.t&&t<c.t+c.pause-0.3)return c}
+    return null;
+  }
+  skipPause(){const c=this.currentPause();if(c)this.a.currentTime=c.t+c.pause-0.4}
+  next(){if(this.stopped)return;this.pi++;if(this.pi>=this.parts.length)return this.finish();this.load()}
+  finish(){this.done=true;this.o.onDone&&this.o.onDone()}
+  fail(){if(this.stopped||this.failed)return;this.failed=true;this.stopped=true;try{this.a.pause()}catch(e){}this.o.onFallback&&this.o.onFallback(this.pi)}
+  pause(){this.paused=true;this.a.pause()}
+  resume(){this.paused=false;if(this.a.src)this.a.play().catch(()=>{})}
+  restartPart(){this.a.currentTime=0;this.last=-1;this.resume()}
+  back(s){this.a.currentTime=Math.max(0,this.a.currentTime-s)}
+  stop(){this.stopped=true;try{this.a.pause();this.a.removeAttribute('src');this.a.load()}catch(e){}}
+  setVolume(v){this.a.volume=v}
+}
 class FilePlayer{
   constructor(urls,o){this.urls=urls;this.o=o||{};this.i=0;this.a=new Audio();this.a.volume=o.volume==null?1:o.volume;this.stopped=false;
     this.a.addEventListener('ended',()=>this.next());this.a.addEventListener('error',()=>{this.o.onCaption&&this.o.onCaption('This audio file could not be played.');this.next()})}
@@ -1547,7 +1592,7 @@ document.addEventListener('visibilitychange',async()=>{
 function reportEnabled(){return !!(ACCESS.reportUrl&&AUTH&&!AUTH.open&&!AUTH.owner&&AUTH.id&&store.get('consent',0))}
 function reportPayload(type,rec){
   return {v:1,type,sid:AUTH.id,name:store.get('student','')||'',exp:AUTH.exp,at:Date.now(),
-    rec:rec?{rid:AUTH.id+'-'+rec.at+'-'+String(rec.id||'').slice(0,24),at:rec.at,kind:rec.kind||'',id:rec.id||'',title:String(rec.title||rec.test||'').slice(0,80),sec:rec.sec||'',band:rec.band==null?null:rec.band,raw:rec.raw==null?null:rec.raw,total:rec.total==null?null:rec.total,words:Array.isArray(rec.words)?rec.words.join('/'):(rec.words||null),secs:rec.secs||null,assess:rec.assess?1:0,crit:Array.isArray(rec.crit)?rec.crit:null}:null};
+    rec:rec?{rid:AUTH.id+'-'+rec.at+'-'+String(rec.id||'').slice(0,24),at:rec.at,kind:rec.kind||'',id:rec.id||'',title:((rec.act?rec.act+': ':'')+String(rec.title||rec.test||'')).slice(0,80),sec:rec.sec||'',band:rec.band==null?null:rec.band,raw:rec.raw==null?null:rec.raw,total:rec.total==null?null:rec.total,words:Array.isArray(rec.words)?rec.words.join('/'):(rec.words||null),secs:rec.secs||null,assess:rec.assess?1:0,crit:Array.isArray(rec.crit)?rec.crit:null}:null};
 }
 function reportQueue(p){const q=store.get('outbox',[]);q.push(p);if(q.length>300)q.splice(0,q.length-300);store.set('outbox',q);reportFlush()}
 function reportRecord(rec){if(reportEnabled())reportQueue(reportPayload('result',rec))}
@@ -3160,6 +3205,40 @@ function route(first){
   const {v,sub}=parseHash();
   renderView(v,sub);
 }
+
+/* ===== Class activities: a teacher link/QR (#a/<payload>) opens one task with instructions ===== */
+function actDecode(s){try{s=String(s||'').replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const j=JSON.parse(decodeURIComponent(escape(atob(s))));return j&&typeof j==='object'?j:null}catch(e){return null}}
+function actSummary(A){
+  if(A.k==='exam'){const e=findEntry(A.id);const secs=(A.s||[]).map(x=>SEC_LABEL[x]||x);return e?`${esc((()=>{try{return getTest(e).title}catch(x){return e.id}})()||e.id)} · ${secs.join(' + ')||'Full exam'}`:''}
+  if(A.k==='lab')return 'Skills Lab · '+esc((LAB_TABS.find(t=>t[0]===A.l)||[0,A.l||'Skills'])[1]);
+  if(A.k==='speaking')return 'Speaking practice';
+  if(A.k==='assess')return 'Assessment Centre';
+  return '';
+}
+function renderActivity(sub){
+  const A=actDecode(sub);
+  if(!A||!A.k||(A.k==='exam'&&!findEntry(A.id))){
+    app.innerHTML=siteHead('home')+`<main class="wrap"><section class="hero"><h1>This activity link is not valid</h1><p>Ask your teacher for a new link or QR code.</p><p><button class="btn primary" data-go="home">Go to the home page</button></p></section></main>`+siteFoot();return}
+  const due=A.d?new Date(A.d+'T23:59:59'):null;const late=due&&Date.now()>due.getTime();
+  const dueTxt=due?due.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+  app.innerHTML=`${siteHead('home')}<main class="wrap"><section class="hero act-card">
+    <div class="eyebrow">Class activity${A.c?' · '+esc(A.c):''}</div>
+    <h1>${esc(A.t||'Class activity')}</h1>
+    <p class="muted" style="margin:0 0 10px">${actSummary(A)}</p>
+    ${A.n?`<div class="side-card" style="margin:0 0 12px;white-space:pre-wrap">${esc(A.n)}</div>`:''}
+    ${dueTxt?`<p style="margin:0 0 12px"><b>Due:</b> ${esc(dueTxt)}${late?' <span class="muted">(the due date has passed; you can still do it)</span>':''}</p>`:''}
+    <p><button class="btn primary" id="act-go">Start the activity</button> <button class="btn ghost" data-go="home">Not now</button></p>
+  </section></main>${siteFoot()}`;
+  $('#act-go').onclick=()=>{
+    S.act=A;
+    if(A.k==='exam'){const secs=(A.s&&A.s.length?A.s:['listening','reading','writing']);startFlow(A.id,secs)}
+    else if(A.k==='lab')go('lab',false,A.l||'listening');
+    else if(A.k==='speaking')go('speaking');
+    else if(A.k==='assess')go('assess');
+    else go('home');
+  };
+}
+
 function renderView(view,sub){
   if(ACCESS.required&&!AUTH){renderSignIn('');return}
   if(SP)spCleanup();
@@ -3172,6 +3251,7 @@ function renderView(view,sub){
   else if(view==='speaking')renderSpeaking();
   else if(view==='assess')renderAssess(sub);
   else if(view==='progress')renderProgress();
+  else if(view==='a')renderActivity(sub)
   else if(view==='studio'){S.canEdit=true;renderStudio()}
   else{VIEW='home';renderHome()}
   window.scrollTo(0,0);
@@ -4142,7 +4222,16 @@ function startAudio(){
     if(f.all)urls=[{url:f.all,part:0}];else urls=sec.parts.map((p,i)=>f[i]?{url:f[i],part:i}:null).filter(Boolean);
     if(!urls.length){X.audioDone=true;X.endAt=Date.now()+(40*60000);X.noAudio=true;renderAudioBar();return}
     X.player=new FilePlayer(urls,hooks);
-  }else X.player=new ScriptPlayer(sec.parts,sec.speakers,hooks);
+  }else{
+    const id=X.entry&&X.entry.id;
+    const useClips=!X.drill&&/^test\d\d$/.test(id||'')&&/^https?:$/.test(location.protocol);
+    const script=(from)=>{const sp=new ScriptPlayer(sec.parts,sec.speakers,hooks);sp.pi=from||0;X.player=sp;sp.start();renderAudioBar()};
+    if(useClips){
+      hooks.onFallback=pi=>{if(X.audioDone)return;script(pi)};
+      hooks.onChange=()=>renderAudioBar();
+      const cp=new ClipPlayer(id,sec.parts,sec.speakers,hooks);cp.startPart=X.startFrom||0;cp.pi=cp.startPart;X.player=cp;
+    }else X.player=new ScriptPlayer(sec.parts,sec.speakers,hooks);
+  }
   renderAudioBar();
   X.player.start();
 }
@@ -4153,7 +4242,7 @@ function renderAudioBar(){
   if(X.audioDone){bar.innerHTML='<span class="dot"></span><span>'+(pr?'The recording has finished. Take your time to check your answers.':'The recording has finished. Check your answers.')+'</span>'+(pr?'<button data-act="restart">Replay this part</button>':'');return}
   const playing=p&&!p.paused;
   bar.innerHTML='<span class="dot'+(playing?' on':'')+'"></span><span>'+(playing?'Audio is playing':'Audio paused')+(X.audioPart!=null&&X.sec.parts[X.audioPart]?' · Part '+X.sec.parts[X.audioPart].num:'')+'</span>'+
-    (pr?'<button data-act="toggle">'+(playing?'Pause':'Resume')+'</button><button data-act="restart">Replay part</button><button data-act="skip">Skip pause</button>'+(p instanceof FilePlayer?'<button data-act="back">Back 10s</button>':'')+'<span class="caption" id="acap">'+esc(X.caption||'')+'</span>':'');
+    (pr?'<button data-act="toggle">'+(playing?'Pause':'Resume')+'</button><button data-act="restart">Replay part</button><button data-act="skip">Skip pause</button>'+(p&&p.back?'<button data-act="back">Back 10s</button>':'')+'<span class="caption" id="acap">'+esc(X.caption||'')+'</span>':'');
 }
 function audioAction(a){
   const p=X.player;if(!p&&a!=='restart')return;
@@ -4164,8 +4253,9 @@ function audioAction(a){
   setTimeout(renderAudioBar,60);
 }
 function startAudioFromPart(pi){
-  startAudio();
-  const p=X.player;if(p instanceof ScriptPlayer){p.stop();const np=new ScriptPlayer(X.sec.parts,X.sec.speakers,p.o);np.pi=pi;X.player=np;np.start()}
+  X.startFrom=pi;startAudio();X.startFrom=0;
+  const p=X.player;if(p instanceof ClipPlayer){/* already started at part pi */}
+  else if(p instanceof ScriptPlayer){p.stop();const np=new ScriptPlayer(X.sec.parts,X.sec.speakers,p.o);np.pi=pi;X.player=np;np.start()}
   else if(p instanceof FilePlayer){const idx=p.urls.findIndex(u=>u.part===pi);if(idx>=0){p.stop();const np=new FilePlayer(p.urls,p.o);np.i=idx;X.player=np;np.start()}}
   renderAudioBar();
 }
@@ -4306,7 +4396,7 @@ function finishSection(timeUp){
   if(X.player){X.player.stop();X.player=null}
   clearInterval(X.tick);X.tick=null;clearTimeout(X.navT);closeCtx();
   const took=Math.round((Date.now()-X.startedAt)/1000);
-  const base={kind:X.drill?'drill':'test',id:X.entry.id,title:t.title,sec:name,mode:X.mode,secs:took};
+  const base={act:(S.act&&!X.drill&&S.act.k==='exam'&&S.act.id===X.entry.id)?String(S.act.t||'Activity').slice(0,40):undefined,kind:X.drill?'drill':'test',id:X.entry.id,title:t.title,sec:name,mode:X.mode,secs:took};
   if(X.drill&&t.qtype)base.qtype=t.qtype;
   if(name==='writing'){
     X.results.writing={tasks:sec.tasks.map(tk=>({num:tk.num,task:tk,text:X.answers['w'+tk.num]||'',words:wordCount(X.answers['w'+tk.num]||''),assess:X.drill?null:(X.wAssess[tk.num]||assessTask(tk))})),took};
