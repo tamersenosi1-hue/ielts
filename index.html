@@ -3184,7 +3184,7 @@ const NAV=[['home','Home'],['exams','Full exams'],['lab','Skills Lab'],['speakin
 function siteHead(active){
   return `<header class="site-head"><div class="wrap head-row">
     <a class="brand" href="#home" aria-label="Home">${avatarHTML()}<b>CD IELTS Practice Room</b><span>${esc(PROFILE.brand)}</span></a>
-    <nav class="topnav" aria-label="Main">${NAV.map(([k,l])=>`<a href="#${k}" data-nav="${k}"${k===active?' class="on" aria-current="page"':''}>${l}</a>`).join('')}</nav>
+    <nav class="topnav" aria-label="Main">${NAV.map(([k,l])=>`<a href="#${k}" data-nav="${k}"${k===active?' class="on" aria-current="page"':''}>${l}</a>`).join('')}<a href="class/">🎮 Class Room</a></nav>
     <div class="head-actions">${AUTH&&!AUTH.open?`<span class="acc-chip" title="${esc(store.get('student','')?'Signed in as '+store.get('student',''):'Signed in')}">${esc(accessLeft())}</span><button class="btn small ghost" id="sign-out">Sign out</button>`:''}${S.canEdit?'<button class="btn small" id="go-studio">Teacher studio</button>':''}</div>
   </div></header>`;
 }
