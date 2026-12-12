@@ -106,6 +106,10 @@ h1,h2,h3{text-wrap:balance;margin:0}
 .mode-pick label:has(input:checked){border-color:var(--accent);background:var(--accent-2)}
 .mode-pick b{display:block}
 .mode-pick small{color:var(--muted)}
+.part-pick{grid-template-columns:1fr 1fr}
+.part-pick .pp-all{grid-column:1/-1}
+.part-pick small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:560px){.part-pick{grid-template-columns:1fr}}
 .notice{padding:10px 12px;border-radius:6px;background:var(--accent-2);font-size:14px;margin-top:12px}
 .notice.warn{background:var(--bad-bg);color:var(--bad)}
 .audio-files{display:grid;gap:8px;margin-top:8px}
@@ -4067,6 +4071,11 @@ function showIntro(secName){
     body=`<h2>IELTS Listening</h2><p class="muted" style="margin-top:-6px">About 30 minutes, plus 2 minutes to check your answers</p>
     <h3>Instructions</h3><ul><li>Answer every question while you listen. The recording ${exam?'is played once only':'can be paused and replayed in Practice mode'}.</li><li>Type or select your answers on screen. You can change them at any time.</li><li>The questions move to each new part automatically, and you can also move between parts yourself.</li></ul>
     <h3>Information</h3><ul><li>There are ${nq} questions in ${np} parts. Each question carries one mark.</li><li>When the recording ends you have 2 minutes to check your answers.</li></ul>
+    ${needFiles||np<2?'':`<h3>Which part do you want?</h3>
+    <div class="mode-pick part-pick">
+      <label class="pp-all"><input type="radio" name="lpart" value="all" checked><span><b>Whole test · Parts 1–${np}</b><small>Starts automatically and moves from part to part, like the real exam.</small></span></label>
+      ${sec.parts.map((p,i)=>{const f=(p.script||[]).find(c=>c&&c.text);const topic=f?String(f.text).replace(/^Part\s*\d+[.:]?\s*/i,'').replace(/^You will hear\s*/i,''):'';return `<label><input type="radio" name="lpart" value="${i}"><span><b>Part ${p.num} only</b><small>${esc(topic?topic.charAt(0).toUpperCase()+topic.slice(1):'Questions '+p.qnums[0]+'–'+p.qnums[p.qnums.length-1])}</small></span></label>`}).join('')}
+    </div>`}
     <h3>Sound check</h3><p style="margin:0 0 8px">Put on your headphones and play the test sound. Adjust the volume until you can hear it clearly.</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" id="snd">Play test sound</button><label style="display:flex;gap:8px;align-items:center">Volume <input type="range" id="vol0" min="0" max="1" step="0.05" value="${S.settings.vol==null?1:S.settings.vol}"></label></div>
     ${needFiles?`<div class="notice"><b>This test uses audio files.</b> Choose the recording for each part from your device (or one file for the whole test).<div class="audio-files">${sec.parts.map((p,i)=>`<label>Part ${p.num}<input type="file" accept="audio/*" data-part="${i}"></label>`).join('')}<label>Whole test<input type="file" accept="audio/*" data-part="all"></label></div></div>`:''}
@@ -4089,7 +4098,7 @@ function showIntro(secName){
     const v=speechSynthesis.getVoices().find(v=>/en-GB/i.test(v.lang))||speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.volume=S.settings.vol==null?1:S.settings.vol;u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)};
   $$('input[type=file][data-part]').forEach(inp=>inp.onchange=()=>{
     X.audioFiles=X.audioFiles||{};const f=inp.files[0];if(!f)return;X.audioFiles[inp.dataset.part]=URL.createObjectURL(f)});
-  $('#p-go').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}if(secName==='listening')enterFS();runSection(secName)};
+  $('#p-go').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}const lp=$('input[name=lpart]:checked');X.onlyPart=(secName==='listening'&&lp&&lp.value!=='all')?+lp.value:null;if(secName==='listening')enterFS();runSection(secName)};
 }
 
 /* ================= EXAM ================= */
@@ -4100,8 +4109,13 @@ function stopExam(){
   if(X.tick){clearInterval(X.tick);X.tick=null}
   closeCtx();
 }
+function partSection(full,pi){
+  const p=full.parts[pi];const qpart={};p.qnums.forEach(q=>qpart[q]=0);
+  return Object.assign({},full,{parts:[p],qnums:p.qnums.slice().sort((a,b)=>a-b),qpart,onlyPart:p.num});
+}
 function runSection(secName){
-  const t=X.test,sec=t.sections[secName];
+  const t=X.test,full=t.sections[secName];
+  const sec=(secName==='listening'&&X.onlyPart!=null&&full.parts[X.onlyPart])?partSection(full,X.onlyPart):full;
   Object.assign(X,{secName,sec,answers:{},flags:{},plan:{},wDone:{},wAssess:{},partIdx:0,curQ:sec.qnums[0]||null,notes:{},startedAt:Date.now(),audioDone:false,finishing:false});
   document.body.style.overflow='hidden';
   const root=document.createElement('div');root.className='exam'+(secName==='listening'?' exam-l':'');root.dataset.contrast=S.settings.contrast||'std';root.dataset.size=S.settings.size||'n';
@@ -4268,7 +4282,7 @@ function startAudio(){
   const hooks={volume:vol,
     onPart:pi=>{if(typeof pi==='number'&&pi!==X.partIdx&&X.sec.parts[pi]){showPart(pi)}X.audioPart=pi;renderAudioBar()},
     onCaption:c=>{X.caption=c;const cap=$('#acap',X.root);if(cap)cap.textContent=X.mode==='practice'?c:''},
-    onDone:()=>{X.audioDone=true;X.endAt=Date.now()+(X.mode==='exam'?(X.drill?45000:120000):0);renderAudioBar();if(X.mode==='exam')toast('The recording has finished. You have 2 minutes to check your answers.',4500)}
+    onDone:()=>{X.audioDone=true;const one=X.drill||X.sec.onlyPart;X.endAt=Date.now()+(X.mode==='exam'?(one?(X.drill?45000:60000):120000):0);renderAudioBar();if(X.mode==='exam')toast('The recording has finished. You have '+(one?(X.drill?'45 seconds':'1 minute'):'2 minutes')+' to check your answers.',4500)}
   };
   const needFiles=sec.parts.some(p=>!p.script||!p.script.length);
   if(needFiles){
@@ -4462,7 +4476,7 @@ function finishSection(timeUp){
     if(!X.drill){const A={};X.results.writing.tasks.forEach(x=>A[x.num]=x.assess);const T=writingTotals(A);X.results.writing.totals=T;X.results.writing.band=T.band;base.band=T.band;base.wb=[T.b1,T.b2]}
     if(!X.preview)X.results.writing.rec=pushHistory(Object.assign(base,{words:X.results.writing.tasks.map(x=>x.words),wt:X.drill?sec.tasks[0].num:0}));
   }else{
-    const r=markSection(sec,X.answers);r.band=X.drill?null:band(name,r.raw,r.total);r.took=took;r.flags=Object.assign({},X.flags);
+    const r=markSection(sec,X.answers);r.band=(X.drill||sec.onlyPart)?null:band(name,r.raw,r.total);if(sec.onlyPart){r.onlyPart=sec.onlyPart;base.part=sec.onlyPart;base.title=t.title+' · Part '+sec.onlyPart}r.took=took;r.flags=Object.assign({},X.flags);
     X.results[name]=r;if(!X.preview)pushHistory(Object.assign(base,{raw:r.raw,total:r.total,band:r.band,rows:tagRows(sec,t,r.rows)}));
   }
   X.root=null;
@@ -4624,7 +4638,7 @@ function showResults(){
   const card=s=>{
     if(s==='writing'){const T=R.writing.totals;if(T)return `<div class="score"><div class="lbl">Writing</div><div class="big">${fmtBand(T.band)}</div><div class="sub">Estimated band · Task 1: ${fmtBand(T.b1)} · Task 2: ${fmtBand(T.b2)} · ${R.writing.tasks.map(x=>x.words).join(' / ')} words</div></div>`;
       return `<div class="score"><div class="lbl">Writing</div><div class="big">${R.writing.tasks.map(x=>x.words).join(' / ')}</div><div class="sub">words written (Task ${R.writing.tasks.map(x=>x.num).join(' / ')}).</div></div>`}
-    const r=R[s];return `<div class="score"><div class="lbl">${SEC_LABEL[s]}</div><div class="big">${fmtBand(r.band)}</div><div class="sub">Estimated band · ${r.raw} / ${r.total} correct</div><div class="bar"><i style="width:${Math.round(r.raw/r.total*100)}%"></i></div></div>`;
+    const r=R[s];return `<div class="score"><div class="lbl">${SEC_LABEL[s]}</div><div class="big">${r.onlyPart?r.raw+' / '+r.total:fmtBand(r.band)}</div><div class="sub">${r.onlyPart?'Part '+r.onlyPart+' only · a band needs the whole test':'Estimated band · '+r.raw+' / '+r.total+' correct'}</div><div class="bar"><i style="width:${Math.round(r.raw/r.total*100)}%"></i></div></div>`;
   };
   app.onclick=null;
   app.innerHTML=`<header class="site-head"><div class="wrap"><div class="brand"><b>CD IELTS Practice Room</b><span>${esc(t.title)}${X.preview?' · preview':''}</span></div><div class="head-actions"><button class="btn small" id="r-copy">Copy results</button><button class="btn small" id="r-prog">My progress</button><button class="btn primary small" id="r-home">${X.preview?'Back to studio':'Back to tests'}</button></div></div></header>
@@ -4649,7 +4663,7 @@ function answerReview(s){
   const r=X.results[s];const sec=X.test.sections[s];
   let h=`<div class="rtable-wrap"><table class="rtable"><thead><tr><th>Q</th><th>Type</th><th>Your answer</th><th>Correct answer</th><th>Mark</th></tr></thead><tbody>${r.rows.map(x=>`<tr><td class="n">${x.q}${r.flags&&r.flags[x.q]?' <span title="Flagged for review" style="color:var(--flag)">●</span>':''}</td><td class="ty">${esc(tagName((sec.qtag&&sec.qtag[x.q])||X.test.qtype||''))}</td><td>${x.given?esc(x.given):'<span class="muted">(no answer)</span>'}</td><td>${esc(x.key)}</td><td><span class="mk ${x.ok?'ok':'bad'}">${x.ok?'Correct':'Wrong'}</span></td></tr>`).join('')}</tbody></table></div>`;
   if(s==='listening'&&sec.parts.some(p=>p.script&&p.script.length)){
-    h+=`<div class="section-title"><h2>Transcript</h2><button class="btn small" id="tr-toggle">Show transcript</button></div><div class="transcript" id="tr" hidden>${sec.parts.map(p=>`<p><b>Part ${p.num}</b></p>`+(p.script||[]).filter(l=>!l.pause).map(l=>`<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`).join('')).join('')}</div>`;
+    h+=`<div class="section-title"><h2>Transcript</h2><button class="btn small" id="tr-toggle">Show transcript</button></div><div class="transcript" id="tr" hidden>${sec.parts.filter(p=>!r.onlyPart||p.num===r.onlyPart).map(p=>`<p><b>Part ${p.num}</b></p>`+(p.script||[]).filter(l=>!l.pause).map(l=>`<p><b>${esc(l.who)}:</b> ${esc(l.text)}</p>`).join('')).join('')}</div>`;
   }
   return h;
 }
