@@ -228,6 +228,20 @@ mark.hl.noted{border-bottom:2px solid var(--note);cursor:pointer}
 .audio-bar .dot.on{animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.3}}
 .audio-bar button{border:1px solid var(--e-line);background:var(--e-bg);color:var(--e-ink);border-radius:3px;padding:3px 10px;font-size:.92em}
+.exam.exam-l{grid-template-rows:auto 1fr auto}
+.lis-top{grid-template-columns:minmax(0,1fr) auto auto;min-height:44px;padding:4px 10px;gap:12px;background:var(--e-panel)}
+.lis-top .ex-part{background:none;border:0;padding:0;font-size:.88em;line-height:1.25;display:flex;gap:8px;align-items:baseline;min-width:0}
+.lis-top .ex-part b{display:inline;white-space:nowrap;flex:none}
+.lis-top .ex-part span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:1em}
+.lis-mid{display:flex;align-items:center;gap:8px;min-width:0}
+.lis-top .ex-timer{padding:3px 8px;font-size:.9em}
+.lis-top .audio-bar{padding:0;border:0;background:none;flex-wrap:nowrap;font-size:.82em;gap:6px}
+.lis-top .audio-bar>span:not(.dot):not(.caption){white-space:nowrap}
+.lis-top .audio-bar button{padding:2px 7px}
+.lis-top .audio-bar .caption{display:none}
+.lis-top .ex-ico{width:30px;height:30px}
+.lis-top .ex-vol input{width:70px}
+@media (max-width:900px){.lis-top{grid-template-columns:minmax(0,1fr) auto}.lis-mid{grid-column:1/-1;grid-row:2;flex-wrap:wrap}.lis-top .audio-bar{flex-wrap:wrap}}
 .audio-bar .caption{flex:1;min-width:12em;color:var(--e-muted);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* modal */
 .modal-back{position:fixed;inset:0;background:rgba(10,15,20,.5);z-index:80;display:grid;place-items:center;padding:16px}
@@ -1255,6 +1269,7 @@ function getTest(entry){
 function allEntries(){return BUILTINS.map(b=>Object.assign({builtin:true},b)).concat(BANK.map(b=>Object.assign({fromTeacher:true},b)),SESSION_TESTS.map(b=>Object.assign({session:true},b)))}
 function findEntry(id){return allEntries().find(e=>e.id===id)||DRILLS.find(d=>d.id===id)}
 const ICON={
+  fs:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   help:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
   vol:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
@@ -3354,8 +3369,8 @@ function heroArt(){return `<svg class="hero-art" viewBox="0 0 460 290" role="img
 <rect x="108" y="52" width="224" height="22" rx="6" fill="#d71920"/><circle cx="122" cy="63" r="4" fill="#ffc400"/><circle cx="136" cy="63" r="4" fill="#fff"/><circle cx="150" cy="63" r="4" fill="#1646c8"/>
 <rect x="122" y="88" width="92" height="9" rx="4.5" fill="#0c0d12"/><rect x="122" y="104" width="70" height="7" rx="3.5" fill="#c9ced9"/><rect x="122" y="118" width="84" height="7" rx="3.5" fill="#c9ced9"/>
 <rect x="122" y="144" width="14" height="30" rx="2" fill="#ffc400"/><rect x="142" y="134" width="14" height="40" rx="2" fill="#1646c8"/><rect x="162" y="122" width="14" height="52" rx="2" fill="#d71920"/><rect x="182" y="150" width="14" height="24" rx="2" fill="#0c0d12"/>
-<circle cx="276" cy="122" r="38" fill="#0c0d12"/><circle cx="276" cy="122" r="38" fill="none" stroke="#ffc400" stroke-width="5" stroke-dasharray="190 50" transform="rotate(-90 276 122)"/>
-<text x="276" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="20" fill="#fff">7.5</text><text x="276" y="136" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" letter-spacing=".6" fill="#ffc400">BAND</text>
+<circle cx="276" cy="122" r="38" fill="#0c0d12"/><circle cx="276" cy="122" r="38" fill="none" stroke="#ffc400" stroke-width="5"/>
+<text x="276" y="122" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="28" fill="#fff">9</text><text x="276" y="140" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" letter-spacing=".6" fill="#ffc400">BAND</text>
 <path d="M64 202h336l-24 18H88z" fill="#2a2d3b"/><rect x="190" y="202" width="80" height="5" rx="2.5" fill="#0c0d12"/>
 <path d="M22 120v-18a40 40 0 0 1 80 0v18" fill="none" stroke="#0c0d12" stroke-width="9" stroke-linecap="round" transform="translate(6 -6) rotate(-8 62 90)"/>
 <rect x="18" y="108" width="20" height="38" rx="9" fill="#d71920" transform="rotate(-8 28 127)"/><rect x="86" y="96" width="20" height="38" rx="9" fill="#d71920" transform="rotate(-8 96 115)"/>
@@ -3519,6 +3534,7 @@ function showDrillIntro(){
     const r=$('input[name=mode]:checked');if(r)X.mode=r.value;
     S.cand.name=S.cand.name||'Candidate';
     try{speechSynthesis.cancel()}catch(e){}
+    if(skill==='listening')enterFS();
     runSection(skill);
   };
 }
@@ -4073,12 +4089,13 @@ function showIntro(secName){
     const v=speechSynthesis.getVoices().find(v=>/en-GB/i.test(v.lang))||speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.volume=S.settings.vol==null?1:S.settings.vol;u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)};
   $$('input[type=file][data-part]').forEach(inp=>inp.onchange=()=>{
     X.audioFiles=X.audioFiles||{};const f=inp.files[0];if(!f)return;X.audioFiles[inp.dataset.part]=URL.createObjectURL(f)});
-  $('#p-go').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}runSection(secName)};
+  $('#p-go').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}if(secName==='listening')enterFS();runSection(secName)};
 }
 
 /* ================= EXAM ================= */
 function stopExam(){
   if(!X)return;
+  if(X.secName==='listening')exitFS();
   if(X.player){X.player.stop();X.player=null}
   if(X.tick){clearInterval(X.tick);X.tick=null}
   closeCtx();
@@ -4087,7 +4104,7 @@ function runSection(secName){
   const t=X.test,sec=t.sections[secName];
   Object.assign(X,{secName,sec,answers:{},flags:{},plan:{},wDone:{},wAssess:{},partIdx:0,curQ:sec.qnums[0]||null,notes:{},startedAt:Date.now(),audioDone:false,finishing:false});
   document.body.style.overflow='hidden';
-  const root=document.createElement('div');root.className='exam';root.dataset.contrast=S.settings.contrast||'std';root.dataset.size=S.settings.size||'n';
+  const root=document.createElement('div');root.className='exam'+(secName==='listening'?' exam-l':'');root.dataset.contrast=S.settings.contrast||'std';root.dataset.size=S.settings.size||'n';
   const isL=secName==='listening',isW=secName==='writing';
   const parts=isW?sec.tasks.map(tk=>({num:tk.num,header:'You should spend about '+tk.minutes+' minutes on this task. Write at least '+tk.words+' words.',task:tk})):sec.parts;
   X.parts=parts;
@@ -4106,16 +4123,19 @@ function runSection(secName){
   });
   const vol=S.settings.vol==null?1:S.settings.vol;
   root.innerHTML=`
-    <header class="ex-top">
+    ${isL?`<header class="ex-top lis-top">
+      <div class="ex-part" id="parthead" title="${esc(S.cand.name)} · Candidate ${esc(S.cand.num)}"></div>
+      <div class="lis-mid"><div class="ex-timer" id="timer" aria-live="off"></div><div class="audio-bar" id="abar"></div></div>`:`<header class="ex-top">
       <div class="ex-cand"><b>${esc(S.cand.name)}</b>Candidate ${esc(S.cand.num)} · ${esc(SEC_LABEL[secName])}</div>
-      <div class="ex-timer" id="timer" aria-live="off"></div>
+      <div class="ex-timer" id="timer" aria-live="off"></div>`}
       <div class="ex-tools">
         ${isL?`<label class="ex-vol" title="Volume">${ICON.vol}<input type="range" id="vol" min="0" max="1" step="0.05" value="${vol}" aria-label="Volume"></label>`:''}
+        ${isL?`<button class="ex-ico" id="b-fs" title="Full screen" aria-label="Full screen">${ICON.fs}</button>`:''}
         <button class="ex-ico" id="b-settings" title="Settings" aria-label="Settings">${ICON.gear}</button>
         <button class="ex-ico" id="b-help" title="Help" aria-label="Help">${ICON.help}</button>
       </div>
     </header>
-    <div class="ex-head"><div class="ex-part" id="parthead"></div>${isL?'<div class="audio-bar" id="abar"></div>':''}</div>
+    ${isL?'':'<div class="ex-head"><div class="ex-part" id="parthead"></div></div>'}
     <main class="ex-main">${main}</main>
     <nav class="ex-nav" aria-label="Question navigation"><div class="nav-parts" id="navparts"></div>
       <div class="nav-right">${isW?'':'<label class="review"><input type="checkbox" id="rev"><span>Review</span></label>'}
@@ -4204,6 +4224,7 @@ function wireExam(root){
       if(b.id==='wsubmit'){wSubmitClick();return}
       if(b.id==='b-settings'){openSettings();return}
       if(b.id==='b-help'){openHelp();return}
+      if(b.id==='b-fs'){toggleFS();return}
       if(b.dataset.act){audioAction(b.dataset.act);return}
     }
     const opt=e.target.closest('.q');if(opt&&opt.dataset.qa){const q=+opt.dataset.qa;if(q!==X.curQ){X.curQ=q;renderNav()}}
@@ -4424,8 +4445,13 @@ function wShowTotal(){
 }
 
 function tagRows(sec,t,rows){return rows.map(r=>[(sec.qtag&&sec.qtag[r.q])||t.qtype||'other',r.ok?1:0])}
+function isFS(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
+function enterFS(){try{const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!isFS()){const r=f.call(d);if(r&&r.catch)r.catch(()=>{})}}catch(e){}}
+function exitFS(){try{const f=document.exitFullscreen||document.webkitExitFullscreen;if(f&&isFS()){const r=f.call(document);if(r&&r.catch)r.catch(()=>{})}}catch(e){}}
+function toggleFS(){isFS()?exitFS():enterFS()}
 function finishSection(timeUp){
   const name=X.secName,sec=X.sec,t=X.test;
+  if(name==='listening')exitFS();
   if(X.player){X.player.stop();X.player=null}
   clearInterval(X.tick);X.tick=null;clearTimeout(X.navT);closeCtx();
   const took=Math.round((Date.now()-X.startedAt)/1000);
