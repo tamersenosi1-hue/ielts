@@ -245,7 +245,8 @@ mark.hl.noted{border-bottom:2px solid var(--note);cursor:pointer}
 .lis-top .audio-bar .caption{display:none}
 .lis-top .ex-ico{width:30px;height:30px}
 .lis-top .ex-vol input{width:70px}
-@media (max-width:900px){.lis-top{grid-template-columns:minmax(0,1fr) auto}.lis-mid{grid-column:1/-1;grid-row:2;flex-wrap:wrap}.lis-top .audio-bar{flex-wrap:wrap}}
+@media (max-width:900px){.ex-top.lis-top{grid-template-columns:minmax(0,1fr) auto}.lis-mid{grid-column:1/-1;grid-row:2;flex-wrap:wrap}.lis-top .audio-bar{flex-wrap:wrap}}
+@media (max-width:900px){.ex-top.rd-top{grid-template-columns:minmax(0,1fr) auto auto}.rd-top .lis-mid{grid-column:auto;grid-row:auto}}
 .audio-bar .caption{flex:1;min-width:12em;color:var(--e-muted);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* modal */
 .modal-back{position:fixed;inset:0;background:rgba(10,15,20,.5);z-index:80;display:grid;place-items:center;padding:16px}
@@ -3538,7 +3539,7 @@ function showDrillIntro(){
     const r=$('input[name=mode]:checked');if(r)X.mode=r.value;
     S.cand.name=S.cand.name||'Candidate';
     try{speechSynthesis.cancel()}catch(e){}
-    if(skill==='listening')enterFS();
+    if(skill==='listening'||skill==='reading')enterFS();
     runSection(skill);
   };
 }
@@ -4098,13 +4099,13 @@ function showIntro(secName){
     const v=speechSynthesis.getVoices().find(v=>/en-GB/i.test(v.lang))||speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.volume=S.settings.vol==null?1:S.settings.vol;u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)};
   $$('input[type=file][data-part]').forEach(inp=>inp.onchange=()=>{
     X.audioFiles=X.audioFiles||{};const f=inp.files[0];if(!f)return;X.audioFiles[inp.dataset.part]=URL.createObjectURL(f)});
-  $('#p-go').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}const lp=$('input[name=lpart]:checked');X.onlyPart=(secName==='listening'&&lp&&lp.value!=='all')?+lp.value:null;if(secName==='listening')enterFS();runSection(secName)};
+  $('#p-go').onclick=()=>{try{speechSynthesis.cancel()}catch(e){}const lp=$('input[name=lpart]:checked');X.onlyPart=(secName==='listening'&&lp&&lp.value!=='all')?+lp.value:null;if(secName==='listening'||secName==='reading')enterFS();runSection(secName)};
 }
 
 /* ================= EXAM ================= */
 function stopExam(){
   if(!X)return;
-  if(X.secName==='listening')exitFS();
+  if(X.secName==='listening'||X.secName==='reading')exitFS();
   if(X.player){X.player.stop();X.player=null}
   if(X.tick){clearInterval(X.tick);X.tick=null}
   closeCtx();
@@ -4118,8 +4119,8 @@ function runSection(secName){
   const sec=(secName==='listening'&&X.onlyPart!=null&&full.parts[X.onlyPart])?partSection(full,X.onlyPart):full;
   Object.assign(X,{secName,sec,answers:{},flags:{},plan:{},wDone:{},wAssess:{},partIdx:0,curQ:sec.qnums[0]||null,notes:{},startedAt:Date.now(),audioDone:false,finishing:false});
   document.body.style.overflow='hidden';
-  const root=document.createElement('div');root.className='exam'+(secName==='listening'?' exam-l':'');root.dataset.contrast=S.settings.contrast||'std';root.dataset.size=S.settings.size||'n';
-  const isL=secName==='listening',isW=secName==='writing';
+  const root=document.createElement('div');root.className='exam'+(secName==='listening'||secName==='reading'?' exam-l':'');root.dataset.contrast=S.settings.contrast||'std';root.dataset.size=S.settings.size||'n';
+  const isL=secName==='listening',isW=secName==='writing',slim=isL||secName==='reading';
   const parts=isW?sec.tasks.map(tk=>({num:tk.num,header:'You should spend about '+tk.minutes+' minutes on this task. Write at least '+tk.words+' words.',task:tk})):sec.parts;
   X.parts=parts;
   let main='';
@@ -4137,19 +4138,19 @@ function runSection(secName){
   });
   const vol=S.settings.vol==null?1:S.settings.vol;
   root.innerHTML=`
-    ${isL?`<header class="ex-top lis-top">
+    ${slim?`<header class="ex-top lis-top${isL?'':' rd-top'}">
       <div class="ex-part" id="parthead" title="${esc(S.cand.name)} · Candidate ${esc(S.cand.num)}"></div>
-      <div class="lis-mid"><div class="ex-timer" id="timer" aria-live="off"></div><div class="audio-bar" id="abar"></div></div>`:`<header class="ex-top">
+      <div class="lis-mid"><div class="ex-timer" id="timer" aria-live="off"></div>${isL?'<div class="audio-bar" id="abar"></div>':''}</div>`:`<header class="ex-top">
       <div class="ex-cand"><b>${esc(S.cand.name)}</b>Candidate ${esc(S.cand.num)} · ${esc(SEC_LABEL[secName])}</div>
       <div class="ex-timer" id="timer" aria-live="off"></div>`}
       <div class="ex-tools">
         ${isL?`<label class="ex-vol" title="Volume">${ICON.vol}<input type="range" id="vol" min="0" max="1" step="0.05" value="${vol}" aria-label="Volume"></label>`:''}
-        ${isL?`<button class="ex-ico" id="b-fs" title="Full screen" aria-label="Full screen">${ICON.fs}</button>`:''}
+        ${slim?`<button class="ex-ico" id="b-fs" title="Full screen" aria-label="Full screen">${ICON.fs}</button>`:''}
         <button class="ex-ico" id="b-settings" title="Settings" aria-label="Settings">${ICON.gear}</button>
         <button class="ex-ico" id="b-help" title="Help" aria-label="Help">${ICON.help}</button>
       </div>
     </header>
-    ${isL?'':'<div class="ex-head"><div class="ex-part" id="parthead"></div></div>'}
+    ${slim?'':'<div class="ex-head"><div class="ex-part" id="parthead"></div></div>'}
     <main class="ex-main">${main}</main>
     <nav class="ex-nav" aria-label="Question navigation"><div class="nav-parts" id="navparts"></div>
       <div class="nav-right">${isW?'':'<label class="review"><input type="checkbox" id="rev"><span>Review</span></label>'}
@@ -4465,7 +4466,7 @@ function exitFS(){try{const f=document.exitFullscreen||document.webkitExitFullsc
 function toggleFS(){isFS()?exitFS():enterFS()}
 function finishSection(timeUp){
   const name=X.secName,sec=X.sec,t=X.test;
-  if(name==='listening')exitFS();
+  if(name==='listening'||name==='reading')exitFS();
   if(X.player){X.player.stop();X.player=null}
   clearInterval(X.tick);X.tick=null;clearTimeout(X.navT);closeCtx();
   const took=Math.round((Date.now()-X.startedAt)/1000);
