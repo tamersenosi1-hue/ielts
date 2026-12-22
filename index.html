@@ -1199,6 +1199,7 @@ class ScriptPlayer{
 }
 
 /* Recorded neural-voice audio: audio/testNN_pK.mp3 + .json cues (captions, pauses). Falls back to browser voices. */
+const AUDIO_V='20261222b';
 class ClipPlayer{
   constructor(id,parts,speakers,o){
     this.id=id;this.parts=parts;this.speakers=speakers;this.o=o||{};this.pi=0;this.paused=false;this.stopped=false;this.done=false;
@@ -1212,10 +1213,10 @@ class ClipPlayer{
     if(this.stopped)return;
     const p=this.parts[this.pi];if(!p){this.finish();return}
     const base=`audio/${this.id}_p${p.num}`;
-    try{if(!ClipPlayer.all)ClipPlayer.all=fetch('audio/cues.json').then(r=>{if(!r.ok)throw 0;return r.json()});const all=await ClipPlayer.all;const j=all[this.id+'_p'+p.num];if(!j)throw 0;this.cues=j.cues||[]}catch(e){ClipPlayer.all=null;return this.fail()}
+    try{if(!ClipPlayer.all)ClipPlayer.all=fetch('audio/cues.json?v='+AUDIO_V).then(r=>{if(!r.ok)throw 0;return r.json()});const all=await ClipPlayer.all;const j=all[this.id+'_p'+p.num];if(!j)throw 0;this.cues=j.cues||[]}catch(e){ClipPlayer.all=null;return this.fail()}
     if(this.stopped)return;
     this.o.onPart&&this.o.onPart(this.pi);this.last=-1;
-    this.a.src=base+'.mp3';
+    this.a.src=base+'.mp3?v='+AUDIO_V;
     if(this.paused)return;
     this.a.play().catch(()=>{this.paused=true;this.o.onCaption&&this.o.onCaption('Press Resume to start the audio.');this.o.onChange&&this.o.onChange()});
   }
