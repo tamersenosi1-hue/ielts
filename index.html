@@ -603,6 +603,10 @@ body{background:var(--bg)}
 .site-head .btn{background:#1c1e2a;color:#fff;border-color:#3a3e52}
 .site-head .btn:hover{border-color:#ffd400;color:#ffd400}
 .site-head .acc-chip{color:#ffd400}
+.site-head .btn.teach,.signin .btn.teach{background:#ffd400;border-color:#ffd400;color:#0c0d12;text-decoration:none}
+.hero.act-card .side-card,.hero.act-card input{color:var(--ink);background:var(--surface)}.hero.act-card .side-card h2{color:inherit}
+@media (max-width:760px){.hero.act-card{padding:26px 18px}}
+.site-head .btn.teach:hover{color:#0c0d12;filter:brightness(1.08)}
 /* buttons */
 .btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
 .btn.primary:hover{background:#b3141a;filter:none}
@@ -1579,6 +1583,7 @@ async function checkSession(code){
 }
 function accessLeft(){if(!AUTH||AUTH.open)return '';if(AUTH.owner&&AUTH.id==='owner')return 'Owner access';const d=Math.max(0,Math.ceil((AUTH.exp-Date.now())/864e5));return d+(d===1?' day':' days')+' of access left'}
 function avatarHTML(cls){return `<span class="avatar ${cls||''}" aria-hidden="true">${PROFILE.photo?`<img alt="" src="${esc(PROFILE.photo)}">`:esc((PROFILE.name.replace(/^dr\.?\s*/i,'')||'T').charAt(0).toUpperCase())}</span>`}
+const classExamHash=()=>/^#x\//.test(location.hash);
 function renderSignIn(msg,prefill){
   document.body.style.overflow='';
   const nm=store.get('student','');
@@ -1587,7 +1592,7 @@ function renderSignIn(msg,prefill){
     ${avatarHTML('xl')}
     <div class="eyebrow" style="margin-top:12px">${esc(PROFILE.brand)}</div>
     <h1 class="page-h" style="margin:4px 0 6px">CD IELTS Practice Room</h1>
-    <p class="muted" style="margin:0 0 16px">Enter the personal access code that ${esc(PROFILE.name)} gave you.</p>
+    <p class="muted" style="margin:0 0 16px">${classExamHash()?'Sign in to start your class exam. ':''}Enter the personal access code that ${esc(PROFILE.name)} gave you.</p>
     <label for="si-code" class="si-l">Access code</label>
     <textarea id="si-code" rows="4" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="IELTS-XXXXXX-XXXXXX-…">${esc(prefill||'')}</textarea>
     <label for="si-name" class="si-l">Your name <span class="muted">(optional)</span></label>
@@ -1596,6 +1601,7 @@ function renderSignIn(msg,prefill){
     <div id="si-msg" class="si-msg" role="alert">${msg?esc(msg):''}</div>
     <button class="btn primary" id="si-go" style="width:100%">Sign in</button>
     <p class="muted" style="font-size:13px;margin:14px 0 0">Your code is personal and valid for a limited time. Please do not share it.</p>
+    <p style="margin:12px 0 0">${TEACH_BTN}</p>
   </div></main>`;
   const go_=async()=>{
     const code=$('#si-code').value;if(!code.trim()){$('#si-msg').textContent='Paste your access code first.';return}
@@ -1605,7 +1611,7 @@ function renderSignIn(msg,prefill){
     if(!r.owner&&ACCESS.reportUrl&&$('#si-ok')&&!$('#si-ok').checked){b.disabled=false;b.textContent='Sign in';$('#si-msg').textContent='Please tick the box to continue.';return}
     if(ACCESS.reportUrl&&!r.owner)store.set('consent',1);
     store.set('access',{code:r.owner?r.code:code});const n=$('#si-name').value.trim();store.set('student',n);if(n&&S.cand&&!S.cand.name){S.cand.name=n;store.set('cand',S.cand)}
-    AUTH=r;try{history.replaceState(null,'',location.pathname+location.search+'#home')}catch(e){}
+    AUTH=r;if(!classExamHash())try{history.replaceState(null,'',location.pathname+location.search+'#home')}catch(e){}
     reportVisit();route(true);
   };
   $('#si-go').onclick=go_;
@@ -3225,7 +3231,7 @@ const HOME_SVG='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="tru
 const NAV_GROUPS=[
   {label:'Practice',items:[['#exams','Full exams','Complete computer-based IELTS tests'],['#lab','Skills Lab','Short drills for each skill'],['#speaking','Speaking','Record answers and get feedback']]},
   {label:'My results',items:[['#assess','Assessment','Band estimates for Writing and Speaking'],['#progress','My progress','Your scores and history']]},
-  {label:'Classroom',items:[['class/#act','Class activities','Games for every IELTS skill'],['class/#join','Join a class game','Enter the PIN or code from your teacher']]}
+  {label:'Classroom',items:[['class/#act','Class activities','Games for every IELTS skill'],['class/#join','Join a class game','Enter the PIN or code from your teacher (games and exams)']]}
 ];
 function navHTML(active){
   const chev='<svg class="dd-chev" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -3239,11 +3245,11 @@ function siteHead(active){
   return `<header class="site-head"><div class="wrap head-row">
     <a class="brand" href="#home" aria-label="Home">${avatarHTML()}<b>CD IELTS Practice Room</b><span>${esc(PROFILE.brand)}</span></a>
     <nav class="topnav" aria-label="Main">${navHTML(active)}</nav>
-    <div class="head-actions">${AUTH&&!AUTH.open?`<span class="acc-chip" title="${esc(store.get('student','')?'Signed in as '+store.get('student',''):'Signed in')}">${esc(accessLeft())}</span><button class="btn small ghost" id="sign-out">Sign out</button>`:''}${S.canEdit?'<button class="btn small" id="go-studio">Teacher studio</button>':''}</div>
+    <div class="head-actions">${TEACH_BTN}${AUTH&&!AUTH.open?`<span class="acc-chip" title="${esc(store.get('student','')?'Signed in as '+store.get('student',''):'Signed in')}">${esc(accessLeft())}</span><button class="btn small ghost" id="sign-out">Sign out</button>`:''}${S.canEdit?'<button class="btn small" id="go-studio">Teacher studio</button>':''}</div>
   </div></header>`;
 }
 function siteFoot(){return `<footer class="site-foot"><div class="wrap">Independent practice material by ${esc(PROFILE.brand)}. This site is not affiliated with or endorsed by IELTS, the British Council, IDP or Cambridge University Press &amp; Assessment. Band scores are estimates based on typical raw-score conversions; Writing and Speaking are not marked automatically. Some listening voices are computer-generated with Chatterbox from recordings in the <a href="https://datashare.ed.ac.uk/handle/10283/3443" target="_blank" rel="noopener">VCTK Corpus</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</div></footer>`}
-function leaveTo(){go(X&&X.drill?'lab':'exams',true)}
+function leaveTo(){if(X&&X.cls){go('x',true,X.cls.code);return}go(X&&X.drill?'lab':'exams',true)}
 function parseHash(){
   const h=(location.hash||'').replace(/^#/,'');const [v,sub]=h.split('/');
   return {v:v||'home',sub:sub||''};
@@ -3293,8 +3299,72 @@ function renderActivity(sub){
   };
 }
 
+/* ===== Class exam: the teacher's code or QR (#x/XXXX-XXXX) opens one practice test for a set time =====
+   The code format, result codes and marks list belong to the Class Room (class/core.js), so that file is loaded here. */
+let classCore=null;
+function loadClassCore(){
+  if(!classCore)classCore=new Promise((ok,no)=>{const el=document.createElement('script');el.src='class/core.js?v=10';el.onload=()=>ok(window.GE3);el.onerror=()=>{classCore=null;el.remove();no(new Error('load'))};document.head.appendChild(el)});
+  return classCore;
+}
+const clsKey=code=>'cls:'+code;
+const TEACH_BTN='<a class="btn small teach" href="class/#teacher">👩‍🏫 Teacher</a>';
+async function renderClassExam(sub){
+  const page=inner=>{app.innerHTML=`${siteHead('home')}<main class="wrap"><section class="hero act-card">${inner}</section></main>${siteFoot()}`};
+  page('<p>Opening the class exam…</p>');
+  let G;try{G=await loadClassCore()}catch(e){if(VIEW==='x')page('<h1>The class exam did not load</h1><p>Check your internet connection and open the link again.</p>');return}
+  if(VIEW!=='x')return;
+  const c=G.parseCode(sub),e=c&&c.exam?findEntry('test'+String(c.exam).padStart(2,'0')):null;
+  if(!e){page('<h1>This exam code is not valid</h1><p>Check the code with your teacher, or scan the QR code again.</p><p><button class="btn primary" data-go="home">Go to the home page</button></p>');return}
+  const sv=store.get(clsKey(c.code),null),left=c.secs.filter(k=>!(sv&&sv.done&&sv.done[k]));
+  if(sv&&sv.code){page(`<div class="eyebrow">Class exam · ${esc(c.code)}</div><h1>You have finished this exam</h1>${clsCodeHTML(sv.code)}`);clsWireCode(sv.code);return}
+  const nm=(sv&&sv.nm)||S.cand.name&&S.cand.name!=='Candidate'&&S.cand.name||store.get('student','')||'';
+  page(`<div class="eyebrow">Class exam · ${esc(c.code)}</div><h1>${esc(getTest(e).title)}</h1>
+    <p class="muted" style="margin:0 0 10px">${esc(c.name)} · ${c.practice?'Practice mode':'Exam conditions: timed, and the recording plays once'}</p>
+    <div class="side-card" style="margin:0 0 14px"><b>Opens:</b> ${esc(G.fmtDT(c.startMs))} &nbsp; <b>Closes:</b> ${esc(G.fmtTime(c.endMs))} (Oman time)<div id="x-st" style="margin-top:6px;font-weight:700"></div></div>
+    ${sv&&sv.done?`<p>Already finished: <b>${c.secs.filter(k=>sv.done[k]).map(k=>SEC_LABEL[k]).join(', ')}</b>. You will continue with ${SEC_LABEL[left[0]]||'your results'}.</p>`:''}
+    <div class="pre-row"><label for="x-name">Your name</label><input id="x-name" maxlength="40" value="${esc(nm)}" autocomplete="name" placeholder="The name your teacher knows"></div>
+    <p style="margin-top:14px"><button class="btn primary" id="x-go" disabled>Start the exam</button></p>`);
+  const upd=()=>{
+    const st=$('#x-st'),go_=$('#x-go');if(!st||VIEW!=='x'){clearInterval(id);return}
+    const n=Date.now(),open=n>=c.startMs&&n<c.endMs;
+    st.textContent=n<c.startMs?'Opens in '+fmtLeft(c.startMs-n):open?'Open now · '+fmtLeft(c.endMs-n)+' left':'This exam is closed.';
+    go_.disabled=!((open||(n>=c.endMs&&sv&&sv.done))&&$('#x-name').value.trim());
+  };
+  const id=setInterval(upd,1000);upd();$('#x-name').oninput=upd;
+  $('#x-go').onclick=()=>{
+    clearInterval(id);S.cand.name=$('#x-name').value.trim();store.set('cand',S.cand);
+    S.act={k:'exam',id:e.id,t:'Class exam '+c.code};
+    X={test:getTest(e),entry:e,queue:left,results:{},mode:c.practice?'practice':'exam',preview:false,audioFiles:null,drill:false,cls:c};
+    if(!sv)store.set(clsKey(c.code),{t0:Date.now(),nm:S.cand.name});else store.set(clsKey(c.code),Object.assign(sv,{nm:S.cand.name}));
+    nextSection();
+  };
+}
+function fmtLeft(ms){const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),p=x=>String(x).padStart(2,'0');return h>=24?Math.floor(h/24)+' day'+(h>=48?'s':''):h?h+':'+p(m)+':'+p(s%60):m+':'+p(s%60)}
+const clsClosed=()=>!!(X&&X.cls&&Date.now()>=X.cls.endMs);
+/* keep each finished paper on the device, so a reload does not lose it */
+function clsSave(name){
+  const k=clsKey(X.cls.code),sv=store.get(k,null)||{t0:X.startedAt,nm:S.cand.name},r=X.results[name];sv.done=sv.done||{};
+  if(name==='writing'){const t=r.tasks,f=n=>{const x=t.find(y=>y.num===n);return x?x.text:''},T=r.totals||{};sv.done.writing={bd:r.band==null?null:r.band,b1:T.b1==null?null:T.b1,b2:T.b2==null?null:T.b2};sv.w1=f(1);sv.w2=f(2)}
+  else sv.done[name]={s:r.raw,n:r.total,b:r.rows.map(x=>x.ok?'1':'0').join(''),bd:r.band==null?null:r.band};
+  store.set(k,sv);
+}
+function clsFinish(){
+  const k=clsKey(X.cls.code),sv=store.get(k,null);if(!sv||!sv.done)return '';
+  if(!sv.code){
+    const o={v:1,sk:'fx',ex:X.cls.exam,nm:sv.nm||S.cand.name,id:'',cl:'',cd:X.cls.code,sn:0,t0:sv.t0,t1:Date.now(),u:Math.round((Date.now()-sv.t0)/1000)};
+    if(sv.done.listening)o.ls=sv.done.listening;if(sv.done.reading)o.rd=sv.done.reading;
+    if(sv.done.writing){o.wr=sv.done.writing;o.w1=sv.w1;o.w2=sv.w2}
+    sv.code=window.GE3.packResult(o);store.set(k,sv);
+  }
+  return sv.code;
+}
+function clsPapers(code){const o=window.GE3.unpackResult(code)||{};return [o.ls&&'Listening',o.rd&&'Reading',o.wr&&'Writing'].filter(Boolean).join(', ')}
+function clsCodeHTML(code){return `<div class="side-card" style="margin:0 0 16px"><h2 style="margin:0 0 6px">Send this code to your teacher</h2><p style="margin:0 0 8px">Copy the whole code and send it to your teacher. It holds your marks for ${esc(clsPapers(code))}${/Writing/.test(clsPapers(code))?', and your writing':''}.</p><textarea id="x-code" class="editor" readonly style="width:100%;min-height:90px;word-break:break-all">${esc(code)}</textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn primary" id="x-copy">Copy code</button>${code.length<1800?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(code)}">Send via WhatsApp</a>`:''}</div></div>`}
+function clsWireCode(code){const b=$('#x-copy');if(b)b.onclick=()=>copyText(code).then(ok=>{if(!ok)$('#x-code').select();toast(ok?'Code copied. Send it to your teacher.':'Select the code and copy it.')})}
+window.addEventListener('beforeunload',e=>{if(X&&X.cls&&X.root){e.preventDefault();e.returnValue=''}});
+
 function renderView(view,sub){
-  if(ACCESS.required&&!AUTH){renderSignIn('');return}
+  if(ACCESS.required&&!AUTH){VIEW='';renderSignIn('');return}
   if(SP)spCleanup();
   stopExam();if(X&&!X.root)X=null;
   document.body.style.overflow='';
@@ -3305,12 +3375,13 @@ function renderView(view,sub){
   else if(view==='speaking')renderSpeaking();
   else if(view==='assess')renderAssess(sub);
   else if(view==='progress')renderProgress();
-  else if(view==='a')renderActivity(sub)
+  else if(view==='a')renderActivity(sub);
+  else if(view==='x')renderClassExam(sub);
   else if(view==='studio'){S.canEdit=true;renderStudio()}
   else{VIEW='home';renderHome()}
   window.scrollTo(0,0);
 }
-window.addEventListener('hashchange',()=>{if(X&&X.root)return;if(SP&&SP.live)return;const {v,sub}=parseHash();if(v===VIEW&&v!=='assess'&&(v!=='lab'||!sub||sub===LAB_SKILL))return;renderView(v,sub)});
+window.addEventListener('hashchange',()=>{if(X&&X.root)return;if(SP&&SP.live)return;const {v,sub}=parseHash();if(v===VIEW&&v!=='assess'&&v!=='x'&&(v!=='lab'||!sub||sub===LAB_SKILL))return;renderView(v,sub)});
 
 function viewClick(ev){
   const el=ev.target.closest('[data-go],[data-start],[data-drill],[data-qc],[data-lab],[data-practise],[data-sp],button,a');if(!el)return;
@@ -4061,7 +4132,7 @@ function showConfirm(){
 }
 function nextSection(){
   const s=X.queue.find(q=>!X.results[q]);
-  if(!s){showResults();return}
+  if(!s||clsClosed()){showResults();return}
   showIntro(s);
 }
 function showIntro(secName){
@@ -4073,7 +4144,7 @@ function showIntro(secName){
     body=`<h2>IELTS Listening</h2><p class="muted" style="margin-top:-6px">About 30 minutes, plus 2 minutes to check your answers</p>
     <h3>Instructions</h3><ul><li>Answer every question while you listen. The recording ${exam?'is played once only':'can be paused and replayed in Practice mode'}.</li><li>Type or select your answers on screen. You can change them at any time.</li><li>The questions move to each new part automatically, and you can also move between parts yourself.</li></ul>
     <h3>Information</h3><ul><li>There are ${nq} questions in ${np} parts. Each question carries one mark.</li><li>When the recording ends you have 2 minutes to check your answers.</li></ul>
-    ${needFiles||np<2?'':`<h3>Which part do you want?</h3>
+    ${needFiles||np<2||X.cls?'':`<h3>Which part do you want?</h3>
     <div class="mode-pick part-pick">
       <label class="pp-all"><input type="radio" name="lpart" value="all" checked><span><b>Whole test · Parts 1–${np}</b><small>Starts automatically and moves from part to part, like the real exam.</small></span></label>
       ${sec.parts.map((p,i)=>{const f=(p.script||[]).find(c=>c&&c.text);const topic=f?String(f.text).replace(/^Part\s*\d+[.:]?\s*/i,'').replace(/^You will hear\s*/i,''):'';return `<label><input type="radio" name="lpart" value="${i}"><span><b>Part ${p.num} only</b><small>${esc(topic?topic.charAt(0).toUpperCase()+topic.slice(1):'Questions '+p.qnums[0]+'–'+p.qnums[p.qnums.length-1])}</small></span></label>`}).join('')}
@@ -4116,6 +4187,7 @@ function partSection(full,pi){
   return Object.assign({},full,{parts:[p],qnums:p.qnums.slice().sort((a,b)=>a-b),qpart,onlyPart:p.num});
 }
 function runSection(secName){
+  if(clsClosed()){exitFS();showResults();return}
   const t=X.test,full=t.sections[secName];
   const sec=(secName==='listening'&&X.onlyPart!=null&&full.parts[X.onlyPart])?partSection(full,X.onlyPart):full;
   Object.assign(X,{secName,sec,answers:{},flags:{},plan:{},wDone:{},wAssess:{},partIdx:0,curQ:sec.qnums[0]||null,notes:{},startedAt:Date.now(),audioDone:false,finishing:false});
@@ -4268,11 +4340,12 @@ function wireDivider(root){
 function updateTimer(){
   if(!X||!X.root)return;const el=$('#timer',X.root);if(!el)return;
   const isL=X.secName==='listening';
+  if(clsClosed()&&!X.finishing){X.finishing=true;$$('.modal-back').forEach(m=>m.remove());finishSection(true);return}
   if(X.mode==='practice'){
     const s=Math.floor((Date.now()-X.startedAt)/1000);el.textContent='Practice · '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');el.classList.remove('low');return;
   }
   if(isL&&!X.audioDone){el.textContent='Recording playing';el.classList.remove('low');return}
-  const left=Math.max(0,Math.round((X.endAt-Date.now())/1000));
+  const left=Math.max(0,Math.round((Math.min(X.endAt,X.cls?X.cls.endMs:Infinity)-Date.now())/1000));
   el.textContent=left>=60?Math.ceil(left/60)+' minute'+(Math.ceil(left/60)===1?'':'s')+' left':left+' seconds left';
   el.classList.toggle('low',left<=300);
   if(left<=0&&!X.finishing){X.finishing=true;finishSection(true)}
@@ -4421,7 +4494,7 @@ function wSubmitClick(){
   if(X.wDone[tk.num]){wAfterTask(tk);return}
   const n=wordCount(X.answers['w'+tk.num]||'');
   const min=tk.words||(tk.num===1?150:250);
-  const m=modal(`<h3>Submit Task ${tk.num}?</h3><p style="margin:0 0 6px">You have written <b>${n}</b> words${n<min?` (the minimum is ${min})`:''}.</p><p class="muted" style="margin:0;font-size:14px">You will see your mark and band for this task straight away. You cannot edit this task after you submit it.</p>
+  const m=modal(`<h3>Submit Task ${tk.num}?</h3><p style="margin:0 0 6px">You have written <b>${n}</b> words${n<min?` (the minimum is ${min})`:''}.</p><p class="muted" style="margin:0;font-size:14px">${X.cls&&!X.cls.showAns?'':'You will see your mark and band for this task straight away. '}You cannot edit this task after you submit it.</p>
     <div class="row"><button class="btn" data-x>Keep writing</button><button class="btn primary" id="ws-yes">Submit Task ${tk.num}</button></div>`,{examish:true});
   m.querySelector('[data-x]').onclick=()=>m.remove();
   m.querySelector('#ws-yes').onclick=()=>{m.remove();wDoSubmit(tk)};
@@ -4430,6 +4503,7 @@ function wDoSubmit(tk){
   X.wDone[tk.num]=true;
   X.wAssess[tk.num]=assessTask(tk);
   wUpdateBtn();renderNav();
+  if(X.cls&&!X.cls.showAns){if(X.parts.every(p=>X.wDone[p.task.num]))finishSection(false);else wAfterTask(tk);return}
   wShowResult(tk);
 }
 function wOverlay(html){
@@ -4481,6 +4555,7 @@ function finishSection(timeUp){
     const r=markSection(sec,X.answers);r.band=(X.drill||sec.onlyPart)?null:band(name,r.raw,r.total);if(sec.onlyPart){r.onlyPart=sec.onlyPart;base.part=sec.onlyPart;base.title=t.title+' · Part '+sec.onlyPart}r.took=took;r.flags=Object.assign({},X.flags);
     X.results[name]=r;if(!X.preview)pushHistory(Object.assign(base,{raw:r.raw,total:r.total,band:r.band,rows:tagRows(sec,t,r.rows)}));
   }
+  if(X.cls)clsSave(name);
   X.root=null;
   if(timeUp)toast('Time is up. Your answers have been saved.',3500);
   nextSection();
@@ -4637,21 +4712,23 @@ function showResults(){
   if(X.drill)return showDrillResults();
   document.body.style.overflow='';
   const t=X.test,R=X.results;const secs=SEC_ORDER.filter(s=>R[s]);
+  const clsCode=X.cls?clsFinish():'',hideAns=!!X.cls&&(!X.cls.showAns||!secs.length);
   const card=s=>{
     if(s==='writing'){const T=R.writing.totals;if(T)return `<div class="score"><div class="lbl">Writing</div><div class="big">${fmtBand(T.band)}</div><div class="sub">Estimated band · Task 1: ${fmtBand(T.b1)} · Task 2: ${fmtBand(T.b2)} · ${R.writing.tasks.map(x=>x.words).join(' / ')} words</div></div>`;
       return `<div class="score"><div class="lbl">Writing</div><div class="big">${R.writing.tasks.map(x=>x.words).join(' / ')}</div><div class="sub">words written (Task ${R.writing.tasks.map(x=>x.num).join(' / ')}).</div></div>`}
     const r=R[s];return `<div class="score"><div class="lbl">${SEC_LABEL[s]}</div><div class="big">${r.onlyPart?r.raw+' / '+r.total:fmtBand(r.band)}</div><div class="sub">${r.onlyPart?'Part '+r.onlyPart+' only · a band needs the whole test':'Estimated band · '+r.raw+' / '+r.total+' correct'}</div><div class="bar"><i style="width:${Math.round(r.raw/r.total*100)}%"></i></div></div>`;
   };
   app.onclick=null;
-  app.innerHTML=`<header class="site-head"><div class="wrap"><div class="brand"><b>CD IELTS Practice Room</b><span>${esc(t.title)}${X.preview?' · preview':''}</span></div><div class="head-actions"><button class="btn small" id="r-copy">Copy results</button><button class="btn small" id="r-prog">My progress</button><button class="btn primary small" id="r-home">${X.preview?'Back to studio':'Back to tests'}</button></div></div></header>
+  app.innerHTML=`<header class="site-head"><div class="wrap"><div class="brand"><b>CD IELTS Practice Room</b><span>${esc(t.title)}${X.preview?' · preview':''}</span></div><div class="head-actions">${X.cls?'':TEACH_BTN}<button class="btn small" id="r-copy">Copy results</button><button class="btn small" id="r-prog">My progress</button><button class="btn primary small" id="r-home">${X.preview?'Back to studio':'Back to tests'}</button></div></div></header>
   <main class="wrap" style="padding-bottom:40px"><div class="section-title"><h2>Your results</h2><span class="muted">${esc(S.cand.name)} · Candidate ${esc(S.cand.num)} · ${X.mode==='exam'?'Exam conditions':'Practice mode'}</span></div>
+  ${X.cls?(clsCode?clsCodeHTML(clsCode):'<p>The exam closed before you finished a paper, so there is no result to send.</p>'):''}
   <div class="res-head">${secs.map(card).join('')}</div>
-  <div class="tabs" role="tablist">${secs.map((s,i)=>`<button role="tab" class="${i?'':'on'}" data-tab="${s}">${SEC_LABEL[s]}</button>`).join('')}</div>
+  <div class="tabs" role="tablist"${hideAns?' hidden':''}>${secs.map((s,i)=>`<button role="tab" class="${i?'':'on'}" data-tab="${s}">${SEC_LABEL[s]}</button>`).join('')}</div>
   <div id="tabbody"></div></main>${siteFoot()}`;
   const body=$('#tabbody');
   const showTab=s=>{$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===s));body.innerHTML=s==='writing'?writingReview():typeBreakdown(R[s],t.sections[s],t)+'<div class="section-title"><h2>Answer review</h2></div>'+answerReview(s);wireTab(s)};
   $$('.tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
-  showTab(secs[0]);
+  if(!hideAns)showTab(secs[0]);if(clsCode)clsWireCode(clsCode);
   $('#r-prog').onclick=()=>{X=null;go('progress')};
   $('#r-home').onclick=()=>{const pv=X.preview;X=null;pv?renderStudio():go('exams',true)};
   $('#r-copy').onclick=()=>{

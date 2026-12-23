@@ -58,6 +58,7 @@
   U.pct = function (s, n) { return n ? Math.round(s / n * 100) : 0; };
   U.DEFAULT_SITE = 'https://tamersenosi1-hue.github.io/ielts/class/';
   U.siteUrl = function () { var s = G.store.get('site', ''); if (s) { return s.replace(/#.*$/, ''); } var h = location.href.split('#')[0].split('?')[0]; if (/^(file:|about:|blob:)/.test(h) || /localhost|127\.0\.0\.1|^http:\/\/192\.168\.|^http:\/\/10\./.test(h)) { return U.DEFAULT_SITE; } return h; };
+  U.mainUrl = function () { return U.siteUrl().replace(/(class\/)?(index\.html)?$/, ''); }; // the practice site, one folder up
   U.isLocal = function () { return /^(file:|about:|blob:)/.test(U.siteUrl()) || /localhost|127\.0\.0\.1/.test(U.siteUrl()); };
 
   /* ---- SVG chart: line or bar, multi-series ---- */
