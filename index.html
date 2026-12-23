@@ -1199,7 +1199,7 @@ class ScriptPlayer{
 }
 
 /* Recorded neural-voice audio: audio/testNN_pK.mp3 + .json cues (captions, pauses). Falls back to browser voices. */
-const AUDIO_V='20261222d';
+const AUDIO_V='20261222e';
 class ClipPlayer{
   constructor(id,parts,speakers,o){
     this.id=id;this.parts=parts;this.speakers=speakers;this.o=o||{};this.pi=0;this.paused=false;this.stopped=false;this.done=false;
@@ -3242,7 +3242,7 @@ function siteHead(active){
     <div class="head-actions">${AUTH&&!AUTH.open?`<span class="acc-chip" title="${esc(store.get('student','')?'Signed in as '+store.get('student',''):'Signed in')}">${esc(accessLeft())}</span><button class="btn small ghost" id="sign-out">Sign out</button>`:''}${S.canEdit?'<button class="btn small" id="go-studio">Teacher studio</button>':''}</div>
   </div></header>`;
 }
-function siteFoot(){return `<footer class="site-foot"><div class="wrap">Independent practice material by ${esc(PROFILE.brand)}. This site is not affiliated with or endorsed by IELTS, the British Council, IDP or Cambridge University Press &amp; Assessment. Band scores are estimates based on typical raw-score conversions; Writing and Speaking are not marked automatically.</div></footer>`}
+function siteFoot(){return `<footer class="site-foot"><div class="wrap">Independent practice material by ${esc(PROFILE.brand)}. This site is not affiliated with or endorsed by IELTS, the British Council, IDP or Cambridge University Press &amp; Assessment. Band scores are estimates based on typical raw-score conversions; Writing and Speaking are not marked automatically. Some listening voices are computer-generated with Chatterbox from recordings in the <a href="https://datashare.ed.ac.uk/handle/10283/3443" target="_blank" rel="noopener">VCTK Corpus</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</div></footer>`}
 function leaveTo(){go(X&&X.drill?'lab':'exams',true)}
 function parseHash(){
   const h=(location.hash||'').replace(/^#/,'');const [v,sub]=h.split('/');
