@@ -603,6 +603,7 @@ body{background:var(--bg)}
 .site-head .btn{background:#1c1e2a;color:#fff;border-color:#3a3e52}
 .site-head .btn:hover{border-color:#ffd400;color:#ffd400}
 .site-head .acc-chip{color:#ffd400}
+.t-face{width:22px;height:22px;border-radius:50%;object-fit:cover;flex:0 0 auto;margin:-3px 0}
 .site-head .btn.teach,.signin .btn.teach{background:#ffd400;border-color:#ffd400;color:#0c0d12;text-decoration:none}
 .hero.act-card .side-card,.hero.act-card input{color:var(--ink);background:var(--surface)}.hero.act-card .side-card h2{color:inherit}
 @media (max-width:760px){.hero.act-card{padding:26px 18px}}
@@ -3303,11 +3304,11 @@ function renderActivity(sub){
    The code format, result codes and marks list belong to the Class Room (class/core.js), so that file is loaded here. */
 let classCore=null;
 function loadClassCore(){
-  if(!classCore)classCore=new Promise((ok,no)=>{const el=document.createElement('script');el.src='class/core.js?v=10';el.onload=()=>ok(window.GE3);el.onerror=()=>{classCore=null;el.remove();no(new Error('load'))};document.head.appendChild(el)});
+  if(!classCore)classCore=new Promise((ok,no)=>{const el=document.createElement('script');el.src='class/core.js?v=11';el.onload=()=>ok(window.GE3);el.onerror=()=>{classCore=null;el.remove();no(new Error('load'))};document.head.appendChild(el)});
   return classCore;
 }
 const clsKey=code=>'cls:'+code;
-const TEACH_BTN='<a class="btn small teach" href="class/#teacher">👩‍🏫 Teacher</a>';
+const TEACH_BTN='<a class="btn small teach" href="class/#teacher"><img class="t-face" src="class/teacher-face.jpg" alt=""> Teacher</a>';
 async function renderClassExam(sub){
   const page=inner=>{app.innerHTML=`${siteHead('home')}<main class="wrap"><section class="hero act-card">${inner}</section></main>${siteFoot()}`};
   page('<p>Opening the class exam…</p>');
