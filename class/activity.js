@@ -66,7 +66,7 @@
     var qs = prepQs(act);
     A = { o: o, act: act, qs: qs, blk: null, plays: {}, i: 0, pts: 0, ok: 0, streak: 0, b: '', t0: Date.now(), done: false, locked: false };
     var d = document.createElement('div'); d.className = 'actplay'; d.id = 'actplay'; document.body.appendChild(d); document.body.style.overflow = 'hidden';
-    d.innerHTML = '<div class="ap-top"><span>' + act.icon + ' ' + E(act.title.slice(0, 40)) + '</span><span id="apq"></span><span class="pill" id="apw"' + (o.endAt ? '' : ' style="display:none"') + '></span><span class="pill" id="aps">0</span><span class="ap-btns">' + (solo ? '<button class="btn small gold" id="appause">⏸ Pause</button><button class="btn small" id="apteach">👩‍🏫 Teacher</button>' : '') + '<button class="btn small" id="apx">✕ Exit</button></span></div><div class="ap-body" id="apb"></div>';
+    d.innerHTML = '<div class="ap-top"><span>' + act.icon + ' ' + E(act.title.slice(0, 40)) + '</span><span id="apq"></span><span class="pill" id="apw"' + (o.endAt ? '' : ' style="display:none"') + '></span><span class="pill" id="aps">0</span><span class="ap-btns">' + (solo ? '<button class="btn small gold" id="appause">⏸ Pause</button><button class="btn small" id="apteach"><img class="t-face" src="teacher-face.jpg" alt=""> Teacher</button>' : '') + '<button class="btn small" id="apx">✕ Exit</button></span></div><div class="ap-body" id="apb"></div>';
     if (solo) {
       $('#appause', d).onclick = function () { setPause(!A.paused); };
       $('#apteach', d).onclick = function () { setPause(true); G.dock(d, '▶ Back to the game', function () {}); };
@@ -240,7 +240,7 @@
   G.showPodium = function (act, rank, total) {
     var d = document.createElement('div'); d.className = 'podium';
     var top = rank.slice(0, 3), order = [2, 1, 3];
-    d.innerHTML = '<span class="ap-btns" style="position:absolute;right:14px;top:14px"><button class="btn small" id="pdt">👩‍🏫 Teacher</button><button class="btn small" id="pdx">✕ Close</button></span><div style="font-size:52px">🏆</div><h2>' + E(act.title) + '</h2><p style="opacity:.85;margin:0">' + rank.length + ' player' + (rank.length === 1 ? '' : 's') + ' · ' + total + ' questions</p>' +
+    d.innerHTML = '<span class="ap-btns" style="position:absolute;right:14px;top:14px"><button class="btn small" id="pdt"><img class="t-face" src="teacher-face.jpg" alt=""> Teacher</button><button class="btn small" id="pdx">✕ Close</button></span><div style="font-size:52px">🏆</div><h2>' + E(act.title) + '</h2><p style="opacity:.85;margin:0">' + rank.length + ' player' + (rank.length === 1 ? '' : 's') + ' · ' + total + ' questions</p>' +
       '<div class="pod-row">' + order.map(function (pos) { var r = top[pos - 1]; if (!r) { return '<div class="pod" style="visibility:hidden"></div>'; } return '<div class="pod p' + pos + '" data-pos="' + pos + '">' + (pos === 1 ? '<span class="crown">👑</span>' : '') + '<div class="nm">' + E(r.nm) + '</div><div class="pt">' + r.pts + ' pts · ' + r.ok + '/' + r.n + '</div><div class="blk">' + pos + '</div></div>'; }).join('') + '</div>' +
       '<div class="board" id="brd" style="opacity:0;transition:opacity .8s">' + rank.slice(3, 10).map(function (r, i) { return '<div><b>' + (i + 4) + '</b><span>' + E(r.nm) + '</span><span>' + r.pts + '</span></div>'; }).join('') + '</div>';
     document.body.appendChild(d);

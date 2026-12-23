@@ -71,7 +71,7 @@
     opt = opt || {};
     H = { act: act, qs: AP().prep(act), players: {}, i: -1, phase: 'lobby', T: opt.T || 0, show: opt.show !== false, tries: 0, last: null, order: [] };
     H.d = overlay('livehost');
-    H.d.innerHTML = '<div class="ap-top"><span>' + act.icon + ' ' + E(act.title.slice(0, 44)) + '</span><span id="lhq">Lobby</span><span class="pill" id="lhn">0 players</span><span class="ap-btns"><button class="btn small gold" id="lhpause" hidden>⏸ Pause</button><button class="btn small" id="lhteach">👩‍🏫 Teacher</button><button class="btn small" id="lhx">✕ Close</button></span></div><div class="ap-body lv-body" id="lhb"><p style="text-align:center;font-size:20px">Connecting…</p></div>';
+    H.d.innerHTML = '<div class="ap-top"><span>' + act.icon + ' ' + E(act.title.slice(0, 44)) + '</span><span id="lhq">Lobby</span><span class="pill" id="lhn">0 players</span><span class="ap-btns"><button class="btn small gold" id="lhpause" hidden>⏸ Pause</button><button class="btn small" id="lhteach"><img class="t-face" src="teacher-face.jpg" alt=""> Teacher</button><button class="btn small" id="lhx">✕ Close</button></span></div><div class="ap-body lv-body" id="lhb"><p style="text-align:center;font-size:20px">Connecting…</p></div>';
     $('#lhx', H.d).onclick = closeHost; $('#lhteach', H.d).onclick = G.live.toTeacher;
     $('#lhpause', H.d).onclick = function () { setPause(!H.paused); };
     H.key = function (e) { if (!H || H.phase === 'lobby' || H.docked) { return; } if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { if (/^(BUTTON|INPUT|SELECT)$/.test((e.target || {}).tagName || '')) { return; } e.preventDefault(); primary(); } };
