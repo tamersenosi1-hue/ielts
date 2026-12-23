@@ -1548,10 +1548,10 @@ async function revokeState(id){
     const c=new AbortController();const t=setTimeout(()=>c.abort(),5000);
     const u=ACCESS.revokeUrl+(ACCESS.revokeUrl.indexOf('?')<0?'?':'&')+'t='+Date.now();
     const r=await fetch(u,{cache:'no-store',signal:c.signal});clearTimeout(t);
-    if(r.ok){const j=await r.json();store.set('revoked',{at:Date.now(),list:(j&&j.revoked||[]).map(x=>String(x).toLowerCase())});fresh=true}
+    if(r.ok){const j=await r.json();store.set('revoked',{at:Date.now(),list:(j&&j.revoked||[]).map(x=>String(x).toLowerCase()),until:j&&j.until||{}});fresh=true}
   }catch(e){}
   const c=store.get('revoked',null);const day=864e5,grace=(ACCESS.graceDays||7)*day;
-  if(c){if(!fresh&&Date.now()-c.at>grace)return {revoked:false,stale:true};return {revoked:c.list.indexOf(id)>=0,stale:false}}
+  if(c){if(!fresh&&Date.now()-c.at>grace)return {revoked:false,stale:true};return {revoked:c.list.indexOf(id)>=0,stale:false,until:+(c.until||{})[id]||0}}
   let first=store.get('access-first',0);if(!first){first=Date.now();store.set('access-first',first)}
   return {revoked:false,stale:Date.now()-first>grace};
 }
@@ -1575,10 +1575,12 @@ async function checkSession(code){
   const now=Date.now(),seen=store.get('seen',0);
   if(now<seen-864e5)return {ok:false,msg:'Your device date looks wrong. Set the correct date and time, then sign in again.'};
   store.set('seen',Math.max(now,seen));
-  if(now<v.iat-864e5)return {ok:false,msg:'This code is not active yet. Check your device date and time.'};
-  if(now>v.exp)return {ok:false,msg:'This code has expired. Ask your teacher for a new code.'};
+  const omanDay=t=>new Date(t).toLocaleDateString('en-GB',{timeZone:'Asia/Muscat',day:'numeric',month:'long',year:'numeric'});
+  if(now<v.iat-36e5)return {ok:false,msg:'This code starts on '+omanDay(v.iat)+'. If that day has come, check the date and time on your device.'};
   const rs=await revokeState(v.id);
   if(rs.revoked)return {ok:false,msg:'This code has been cancelled by your teacher. Please contact them.'};
+  if(rs.until)v.exp=rs.until; // the teacher changed the last day (Class Room > Student passes)
+  if(now>v.exp)return {ok:false,msg:'This code ended on '+omanDay(v.exp)+'. Ask your teacher for a new code.'};
   if(rs.stale)return {ok:false,msg:'Please connect to the internet once so your access can be checked.'};
   return Object.assign(v,{code});
 }
@@ -1593,7 +1595,7 @@ function renderSignIn(msg,prefill){
     ${avatarHTML('xl')}
     <div class="eyebrow" style="margin-top:12px">${esc(PROFILE.brand)}</div>
     <h1 class="page-h" style="margin:4px 0 6px">CD IELTS Practice Room</h1>
-    <p class="muted" style="margin:0 0 16px">${classExamHash()?'Sign in to start your class exam. ':''}Enter the personal access code that ${esc(PROFILE.name)} gave you.</p>
+    <p class="muted" style="margin:0 0 16px">${classExamHash()?'Sign in to start your class exam. ':''}Scan the QR code on your student pass, or paste the personal access code that ${esc(PROFILE.name)} gave you.</p>
     <label for="si-code" class="si-l">Access code</label>
     <textarea id="si-code" rows="4" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="IELTS-XXXXXX-XXXXXX-…">${esc(prefill||'')}</textarea>
     <label for="si-name" class="si-l">Your name <span class="muted">(optional)</span></label>
@@ -3304,7 +3306,7 @@ function renderActivity(sub){
    The code format, result codes and marks list belong to the Class Room (class/core.js), so that file is loaded here. */
 let classCore=null;
 function loadClassCore(){
-  if(!classCore)classCore=new Promise((ok,no)=>{const el=document.createElement('script');el.src='class/core.js?v=11';el.onload=()=>ok(window.GE3);el.onerror=()=>{classCore=null;el.remove();no(new Error('load'))};document.head.appendChild(el)});
+  if(!classCore)classCore=new Promise((ok,no)=>{const el=document.createElement('script');el.src='class/core.js?v=12';el.onload=()=>ok(window.GE3);el.onerror=()=>{classCore=null;el.remove();no(new Error('load'))};document.head.appendChild(el)});
   return classCore;
 }
 const clsKey=code=>'cls:'+code;
