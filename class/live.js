@@ -64,16 +64,39 @@
   G.live.host = function (actN, opt) {
     if (!w.Peer) { U.toast('Live mode could not load. Check your internet connection.'); return; }
     var act = G.act(actN); if (!act) { return; }
-    if (H) { try { H.peer.destroy(); } catch (e) { /* ignore */ } }
+    if (H && H.phase !== 'lobby' && H.phase !== 'end' && !(opt && opt.force)) {
+      U.confirm('Start a new live game?', 'Another live game is still running. Its players will be disconnected and the scores will be lost.', 'Start the new game', function () { G.live.host(actN, Object.assign({}, opt, { force: true })); }, true); return;
+    }
+    if (H) { shut(); }
     opt = opt || {};
     H = { act: act, qs: AP().prep(act), players: {}, i: -1, phase: 'lobby', T: opt.T || 0, show: opt.show !== false, tries: 0, last: null, order: [] };
     H.d = overlay('livehost');
-    H.d.innerHTML = '<div class="ap-top"><span>' + act.icon + ' ' + E(act.title.slice(0, 44)) + '</span><span id="lhq">Lobby</span><span class="pill" id="lhn">0 players</span><button class="btn small" id="lhx">✕ Close</button></div><div class="ap-body lv-body" id="lhb"><p style="text-align:center;font-size:20px">Connecting…</p></div>';
-    $('#lhx', H.d).onclick = closeHost;
-    H.key = function (e) { if (!H || H.phase === 'lobby') { return; } if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { if (/^(BUTTON|INPUT|SELECT)$/.test((e.target || {}).tagName || '')) { return; } e.preventDefault(); primary(); } };
+    H.d.innerHTML = '<div class="ap-top"><span>' + act.icon + ' ' + E(act.title.slice(0, 44)) + '</span><span id="lhq">Lobby</span><span class="pill" id="lhn">0 players</span><span class="ap-btns"><button class="btn small gold" id="lhpause" hidden>⏸ Pause</button><button class="btn small" id="lhteach">👩‍🏫 Teacher</button><button class="btn small" id="lhx">✕ Close</button></span></div><div class="ap-body lv-body" id="lhb"><p style="text-align:center;font-size:20px">Connecting…</p></div>';
+    $('#lhx', H.d).onclick = closeHost; $('#lhteach', H.d).onclick = G.live.toTeacher;
+    $('#lhpause', H.d).onclick = function () { setPause(!H.paused); };
+    H.key = function (e) { if (!H || H.phase === 'lobby' || H.docked) { return; } if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'Enter') { if (/^(BUTTON|INPUT|SELECT)$/.test((e.target || {}).tagName || '')) { return; } e.preventDefault(); primary(); } };
     document.addEventListener('keydown', H.key);
     boot();
   };
+  // open the teacher's page and keep the game (paused) in the background
+  G.live.toTeacher = function () {
+    if (!H) { return false; }
+    setPause(true); H.docked = true; var me = H;
+    G.dock(H.d, '📡 Back to the live game', function () { if (H === me) { H.docked = false; } });
+    return true;
+  };
+  function canPause() { return !!H && (H.phase === 'q' || H.phase === 'listen' || H.phase === 'rev'); }
+  function nowT() { return H.paused ? H.pausedAt : Date.now(); }
+  function pauseUi() { var b = $('#lhpause', H.d); b.hidden = !canPause(); b.textContent = H.paused ? '▶ Resume' : '⏸ Pause'; H.d.classList.toggle('is-paused', !!H.paused); }
+  function setPause(on) {
+    if (!H || !!H.paused === on || (on && !canPause())) { return; }
+    if (on) { H.pausedAt = Date.now(); H.paused = true; AP().pause(); sendAll({ t: 'pause' }); pauseUi(); return; }
+    var d = Date.now() - H.pausedAt; H.paused = false; H.qStart += d;
+    Object.keys(H.players).forEach(function (k) { if (H.players[k].ansT) { H.players[k].ansT += d; } });
+    AP().resume(); sendAll({ t: 'resume', left: H.phase === 'q' ? leftT() : 0 }); pauseUi(); checkAll();
+  }
+  function leftT() { return Math.max(1, Math.round((curT() - (nowT() - H.qStart) / 1000) * 10) / 10); }
+  function setPhase(p) { if (H.paused) { setPause(false); } H.phase = p; pauseUi(); }
   function closeHost() {
     if (!H) { return; }
     var go = function () { shut(); };
@@ -81,7 +104,7 @@
   }
   function shut() {
     if (!H) { return; }
-    clearInterval(H.tm); clearInterval(H.rt); H.mqGen = -1; (H.mqs || []).forEach(function (r) { try { if (r.mq) { r.mq.close(); } } catch (e) { /* ignore */ } }); AP().stop(); document.removeEventListener('keydown', H.key);
+    if (H.docked) { G.undock(); } clearInterval(H.tm); clearInterval(H.rt); H.mqGen = -1; (H.mqs || []).forEach(function (r) { try { if (r.mq) { r.mq.close(); } } catch (e) { /* ignore */ } }); AP().stop(); document.removeEventListener('keydown', H.key);
     try { Object.keys(H.players).forEach(function (k) { var p = H.players[k]; if (p.conn && p.conn.open) { p.conn.send({ t: 'closed' }); } }); H.peer.destroy(); } catch (e) { /* ignore */ }
     H.d.remove(); document.body.style.overflow = ''; H = null;
   }
@@ -148,21 +171,26 @@
       } else if (m.nm && p.nm !== uniqueName(m.nm, tok) && H.phase === 'lobby') { p.nm = uniqueName(m.nm, tok); }
       p.conn = conn; send(p, { t: 'hello', nm: p.nm, pin: H.pin, title: H.act.title, icon: H.act.icon });
       refreshCount();
-      if (H.phase === 'q' || H.phase === 'listen') { send(p, initMsg()); if (H.phase === 'q') { send(p, qMsg(p)); } else { send(p, { t: 'listen', i: H.i, n: H.qs.length }); } }
+      if (H.phase === 'q' || H.phase === 'listen') { send(p, initMsg()); if (H.phase === 'q') { send(p, qMsg(p)); } else { send(p, listenMsg()); } }
       else if (H.phase === 'rev') { send(p, revMsg(p)); }
       else if (H.phase === 'end') { send(p, endMsg(p)); }
+      if (H.paused) { send(p, { t: 'pause' }); }
       return;
     }
     if (m.t === 'ans') {
       var pl = H.players[m.tok]; if (!pl || H.phase !== 'q' || m.qi !== H.i || pl.ans !== null) { return; }
-      pl.ans = +m.k; pl.ansT = Date.now(); send(pl, { t: 'got', qi: H.i }); liveUpdate(); checkAll();
+      pl.ans = +m.k; pl.ansT = nowT(); send(pl, { t: 'got', qi: H.i }); liveUpdate(); checkAll();
     }
   }
   function initMsg() { return { t: 'init', title: H.act.title, icon: H.act.icon, n: H.qs.length, passage: H.act.passage || '' }; }
   function curT() { var q = H.qs[H.i]; return H.T || q.T || H.act.T || 20; }
+  function blkQs() { var id = H.qs[H.i].blk.id, l = []; for (var z = H.i; z < H.qs.length && H.qs[z].blk && H.qs[z].blk.id === id; z++) { l.push({ q: H.qs[z].q, o: H.qs[z].o }); } return l; }
+  // several questions for one recording: students read them while they listen, as in the exam
+  function listenMsg() { var l = blkQs(); return { t: 'listen', i: H.i, n: H.qs.length, qs: l.length > 1 ? l : null }; }
+  function qsHTML(l, i0) { return '<div class="ls-qs">' + l.map(function (x, k) { return '<div><b>' + (i0 + k + 1) + '. ' + E(x.q) + '</b>' + x.o.map(function (o, j) { return '<span><i>' + 'ABCD'.charAt(j) + '</i> ' + E(o) + '</span>'; }).join('') + '</div>'; }).join('') + '</div>'; }
   function qMsg(p) {
-    var q = H.qs[H.i], left = Math.max(1, curT() - (Date.now() - H.qStart) / 1000);
-    return { t: 'q', i: H.i, n: H.qs.length, q: q.q, o: q.o, chart: q.chart || null, T: Math.round(left * 10) / 10, listen: !!q.blk, pts: p ? p.pts : 0 };
+    var q = H.qs[H.i];
+    return { t: 'q', i: H.i, n: H.qs.length, q: q.q, o: q.o, chart: q.chart || null, T: leftT(), listen: !!q.blk, pts: p ? p.pts : 0 };
   }
   function ranking() { return H.order.map(function (t) { return H.players[t]; }).sort(function (a, b) { return b.pts - a.pts || b.ok - a.ok; }); }
   function rankOf(p, r) { return r.indexOf(p) + 1; }
@@ -174,7 +202,7 @@
 
   /* ---- host screens ---- */
   function lobby() {
-    H.phase = 'lobby'; var url = U.siteUrl(), link = url + '#live-' + H.pin, b = $('#lhb', H.d);
+    setPhase('lobby'); var url = U.siteUrl(), link = url + '#live-' + H.pin, b = $('#lhb', H.d);
     $('#lhq', H.d).textContent = 'Lobby';
     b.innerHTML = '<div class="lv-lobby"><div class="lv-join"><div class="lv-lbl">Join at</div><div class="lv-site">' + E(url.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</div><div class="lv-lbl">Game PIN</div><div class="lv-pin">' + H.pin + '</div></div><div class="lv-qr">' + G.qrSvg(link, 6) + '</div></div>' +
       '<div class="lv-set"><label>Seconds per question <select id="lhT"><option value="0">Automatic (each quiz)</option><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="30">30</option><option value="45">45</option><option value="60">60</option><option value="90">90</option></select></label><label><input type="checkbox" id="lhshow"' + (H.show ? ' checked' : '') + '> Show live answers on the board</label></div>' +
@@ -187,27 +215,26 @@
   }
   function startGame() { if (!online().length) { return; } sendAll(initMsg()); H.i = -1; nextQ(); }
   function nextQ() {
-    AP().stop(); clearInterval(H.tm); H.i++;
+    if (H.paused) { setPause(false); } AP().stop(); clearInterval(H.tm); H.i++;
     if (H.i >= H.qs.length) { return finish(); }
     var q = H.qs[H.i], prev = H.qs[H.i - 1];
     if (q.blk && (!prev || !prev.blk || prev.blk.id !== q.blk.id)) { return listenScreen(q); }
     showQuestion();
   }
   function listenScreen(q) {
-    H.phase = 'listen'; var left = 2, blk = q.blk, b = $('#lhb', H.d);
+    setPhase('listen'); var left = 2, qs = listenMsg().qs, blk = q.blk, b = $('#lhb', H.d);
     $('#lhq', H.d).textContent = 'Question ' + (H.i + 1) + ' of ' + H.qs.length;
-    sendAll({ t: 'listen', i: H.i, n: H.qs.length });
-    b.innerHTML = '<div class="ap-q" style="min-height:200px"><div><div style="font-size:70px">🎧</div><div id="lscap" style="font-size:26px">Listen carefully…</div></div></div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn gold big" id="lplay">▶ Play</button><button class="btn big" id="lgo">Show the questions ▶</button></div><p style="text-align:center;opacity:.85;margin:0">Play the recording through the classroom speakers (up to two times).</p>';
+    sendAll(listenMsg());
+    b.innerHTML = '<div class="ap-q" style="min-height:' + (qs ? 130 : 200) + 'px"><div><div style="font-size:' + (qs ? 44 : 70) + 'px">🎧</div>' + (blk.label ? '<div class="ls-part">' + E(blk.label) + '</div>' : '') + '<div id="lscap" style="font-size:26px">Listen carefully…</div></div></div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn gold big" id="lplay">▶ Play</button><button class="btn big" id="lgo">' + (qs ? 'Start the questions' : 'Show the question') + ' ▶</button></div><p style="text-align:center;opacity:.85;margin:0">Play the recording through the classroom speakers (up to two times).' + (qs ? ' Students can read the questions on their phones while they listen.' : '') + '</p>' + (qs ? qsHTML(qs, H.i) : '');
     function play() {
-      if (left <= 0) { return; } left--; var pb = $('#lplay', H.d); pb.disabled = true; $('#lscap', H.d).textContent = 'Playing…';
-      if (!w.speechSynthesis) { $('#lscap', H.d).textContent = 'Audio is not supported on this device. Read the script aloud.'; return; }
-      AP().speak(blk, function () { var p2 = $('#lplay', H.d); if (!p2) { return; } $('#lscap', H.d).textContent = 'Finished'; p2.disabled = left <= 0; p2.textContent = left > 0 ? '▶ Play again (' + left + ' left)' : 'No plays left'; });
+      if (left <= 0) { return; } if (H.paused) { setPause(false); } left--; var pb = $('#lplay', H.d); pb.disabled = true; $('#lscap', H.d).textContent = 'Playing…';
+      AP().speak(blk, function (ok, why) { var p2 = H && $('#lplay', H.d); if (!p2) { return; } if (!ok) { left++; } $('#lscap', H.d).textContent = ok ? 'Finished' : AP().WHY[why]; p2.disabled = left <= 0; p2.textContent = left > 1 ? '▶ Play' : left > 0 ? '▶ Play again (' + left + ' left)' : 'No plays left'; });
     }
     $('#lplay', H.d).onclick = play; $('#lgo', H.d).onclick = function () { AP().stop(); showQuestion(); }; play();
   }
   function showQuestion() {
-    var q = H.qs[H.i], b = $('#lhb', H.d), T = curT(), act = H.act; H.phase = 'q'; H.sx = {}; H.qStart = Date.now();
-    Object.keys(H.players).forEach(function (k) { H.players[k].ans = null; H.players[k].gain = 0; });
+    var q = H.qs[H.i], b = $('#lhb', H.d), T = curT(), act = H.act; setPhase('q'); H.sx = {}; H.qStart = Date.now();
+    Object.keys(H.players).forEach(function (k) { H.players[k].ans = null; H.players[k].ansT = 0; H.players[k].gain = 0; });
     $('#lhq', H.d).textContent = 'Question ' + (H.i + 1) + ' of ' + H.qs.length;
     var ctx = '';
     if (act.passage) { ctx += '<div class="ap-pass">' + act.passage + '</div>'; }
@@ -216,6 +243,7 @@
     $('#lhshowans', H.d).onclick = reveal;
     Object.keys(H.players).forEach(function (k) { send(H.players[k], qMsg(H.players[k])); });
     clearInterval(H.tm); H.tm = setInterval(function () {
+      if (!H || H.paused) { return; }
       var el = (Date.now() - H.qStart) / 1000, f = Math.max(0, 1 - el / T), bar = $('#lhtm', H.d), s = $('#lhsec', H.d);
       if (bar) { bar.style.width = f * 100 + '%'; } if (s) { s.textContent = Math.max(0, Math.ceil(T - el)); }
       if (G.sfx) { G.sfx.watch(H.sx || (H.sx = {}), T - el); }
@@ -231,9 +259,9 @@
     Object.keys(H.players).forEach(function (k) { var p = H.players[k]; if (p.ans !== null && p.ans >= 0 && p.ans < cnt.length) { cnt[p.ans]++; } });
     cnt.forEach(function (c, i) { var e = $('#lhc' + i, H.d); if (e) { e.textContent = H.show && c ? c : ''; } });
   }
-  function checkAll() { if (!H || H.phase !== 'q') { return; } var on = online(); if (on.length && on.every(function (p) { return p.ans !== null; })) { setTimeout(function () { if (H && H.phase === 'q') { reveal(); } }, 600); } }
+  function checkAll() { if (!H || H.phase !== 'q' || H.paused) { return; } var on = online(); if (on.length && on.every(function (p) { return p.ans !== null; })) { var i0 = H.i; setTimeout(function () { if (H && H.phase === 'q' && H.i === i0 && !H.paused) { reveal(); } }, 600); } }
   function reveal() {
-    if (!H || H.phase !== 'q') { return; } clearInterval(H.tm); H.phase = 'rev';
+    if (!H || H.phase !== 'q') { return; } clearInterval(H.tm); setPhase('rev');
     var q = H.qs[H.i], T = curT(), cnt = q.o.map(function () { return 0; }), okN = 0;
     Object.keys(H.players).forEach(function (k) {
       var p = H.players[k], ok = p.ans === q.a;
@@ -247,11 +275,11 @@
     b.innerHTML = '<div class="ap-q">' + E(q.q) + '</div><div class="lv-rev"><div class="lv-bars">' + q.o.map(function (x, i) { return '<div class="lv-bar c' + (i % 4) + (i === q.a ? ' right' : ' dim') + '"><div class="lv-barfill" style="height:' + Math.round(cnt[i] / mx * 100) + '%"></div><div class="lv-barn">' + cnt[i] + '</div><div class="lv-barl"><span class="sh">' + AP().SHAPES[i % 4] + '</span> ' + E(x) + (i === q.a ? ' ✔' : '') + '</div></div>'; }).join('') + '</div>' +
       '<div class="lv-board"><h3>🏆 Leaderboard</h3>' + (r.slice(0, 5).map(function (p, i) { return '<div class="lv-row"><b>' + (i + 1) + '</b><span>' + E(p.nm) + (p.streak > 1 ? ' 🔥' + p.streak : '') + '</span><span>' + p.pts + (p.gain ? ' <small>+' + p.gain + '</small>' : '') + '</span></div>'; }).join('') || '<div class="muted">No players</div>') + '<div class="lv-sum">' + okN + ' of ' + (r.length) + ' correct</div></div></div>' +
       '<div class="lv-ctl"><button class="btn gold big" id="lhnext">' + (last ? '🏆 Finish and show the podium' : 'Next question ▶') + '</button></div>';
-    $('#lhnext', H.d).onclick = primary; $('#lhnext', H.d).focus();
+    $('#lhnext', H.d).onclick = nextQ; $('#lhnext', H.d).focus();
   }
-  function primary() { if (!H) { return; } if (H.phase === 'q') { reveal(); } else if (H.phase === 'rev') { nextQ(); } else if (H.phase === 'listen') { var g = $('#lgo', H.d); if (g) { g.click(); } } }
+  function primary() { if (!H) { return; } if (H.paused) { setPause(false); return; } if (H.phase === 'q') { reveal(); } else if (H.phase === 'rev') { nextQ(); } else if (H.phase === 'listen') { var g = $('#lgo', H.d); if (g) { g.click(); } } }
   function finish() {
-    H.phase = 'end'; clearInterval(H.tm);
+    setPhase('end'); clearInterval(H.tm);
     var r = ranking(); Object.keys(H.players).forEach(function (k) { send(H.players[k], endMsg(H.players[k])); });
     var recs = r.map(function (p) { return { nm: p.nm, pts: p.pts, ok: p.ok, n: H.qs.length, u: 0 }; });
     $('#lhq', H.d).textContent = 'Finished';
@@ -337,11 +365,18 @@
     pbody('<div class="lv-card"><h2>Connection lost</h2><p>Your answers so far are saved. Tap to reconnect.</p><button class="btn gold big" id="lprc">Reconnect</button></div>');
     $('#lprc', P.d).onclick = function () { try { P.peer.destroy(); } catch (e) { /* ignore */ } connect(); };
   }
+  function hold(on) { // the teacher paused the game
+    P.paused = on; P.d.classList.toggle('is-paused', on);
+    $$('#lpgrid .ap-opt', P.d).forEach(function (b) { b.disabled = on || P.answered; });
+  }
   function onHost(m) {
     if (!P || !m) { return; }
+    if (m.t === 'pause') { hold(true); return; }
+    if (m.t === 'resume') { if (m.left && P.T) { P.t0 = Date.now() - (P.T - m.left) * 1000; } hold(false); return; }
+    if (P.paused && /^(q|rev|listen|end|closed)$/.test(m.t)) { hold(false); }
     if (m.t === 'hello') { P.nm = m.nm; P.title = m.title; P.icon = m.icon; if (!P.started) { waiting(); } }
     else if (m.t === 'init') { P.started = true; P.passage = m.passage || ''; P.title = m.title; P.n = m.n; }
-    else if (m.t === 'listen') { P.started = true; clearInterval(P.tm); setTop(m.i, m.n); pbody('<div class="lv-card"><div style="font-size:64px">🎧</div><h2>Listen to the board</h2><p>The questions will appear in a moment.</p></div>'); }
+    else if (m.t === 'listen') { P.started = true; clearInterval(P.tm); setTop(m.i, m.n); pbody('<div class="lv-card"><div style="font-size:64px">🎧</div><h2>Listen to the board</h2><p>' + (m.qs ? 'Read the questions while you listen. You will answer them one by one afterwards.' : 'The question will appear in a moment.') + '</p></div>' + (m.qs ? qsHTML(m.qs, m.i) : '')); }
     else if (m.t === 'q') { P.started = true; question(m); }
     else if (m.t === 'got') { /* acknowledged */ }
     else if (m.t === 'pong') { /* keep-alive */ }
@@ -362,10 +397,10 @@
     if (m.chart) { ctx += '<div class="ap-pass" style="padding:6px;max-height:none;margin:0 auto;width:100%">' + U.svgChart(m.chart, 520, 240) + '</div>'; }
     pbody('<div class="ap-timer"><i id="lptm"></i></div>' + ctx + '<div class="ap-q" style="min-height:90px">' + E(m.q) + '</div><div class="ap-grid" id="lpgrid">' + m.o.map(function (x, i) { return '<button class="ap-opt c' + (i % 4) + '" data-i="' + i + '"><span class="sh">' + AP().SHAPES[i % 4] + '</span><span>' + E(x) + '</span></button>'; }).join('') + '</div>');
     $$('#lpgrid .ap-opt', P.d).forEach(function (b) { b.onclick = function () { answer(+b.getAttribute('data-i')); }; });
-    var t0 = Date.now(), T = m.T; P.tm = setInterval(function () { var f = Math.max(0, 1 - (Date.now() - t0) / 1000 / T), bar = $('#lptm', P.d); if (bar) { bar.style.width = f * 100 + '%'; } }, 100);
+    P.t0 = Date.now(); P.T = m.T; P.tm = setInterval(function () { if (P.paused) { return; } var f = Math.max(0, 1 - (Date.now() - P.t0) / 1000 / P.T), bar = $('#lptm', P.d); if (bar) { bar.style.width = f * 100 + '%'; } }, 100);
   }
   function answer(k) {
-    if (P.answered) { return; } P.answered = true;
+    if (P.answered || P.paused) { return; } P.answered = true;
     try { P.conn.send({ t: 'ans', tok: P.tok, qi: P.qi, k: k }); } catch (e) { /* ignore */ }
     $$('#lpgrid .ap-opt', P.d).forEach(function (b, i) { b.disabled = true; if (i !== k) { b.classList.add('dim'); } else { b.classList.add('right'); } });
     var g = $('#lpgrid', P.d); if (g) { g.insertAdjacentHTML('afterend', '<div class="lv-sent">Answer sent ✔ — wait for the board…</div>'); }

@@ -16,7 +16,7 @@
     else if (h === 'actresult') { G.pages.actresult(app); page = 'act'; }
     else if (h === 'teacher') { G.pages.teacher(app); }
     else { page = 'home'; pageHome(); }
-    $$('.nav a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + page); });
+    $$('.nav a, .head-cta a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + page); });
   }
   G.route = route; w.addEventListener('hashchange', route);
 
@@ -41,7 +41,8 @@
   function pageJoin(code) {
     var c = code ? G.parseCode(code) : null;
     if (c && c.act && G.act(c.act)) { pageJoinAct(c); return; }
-    app.innerHTML = '<div class="wrap narrow" style="padding:36px 0"><div class="panel"><h3>Join a class activity</h3>' + (code ? '<div class="notice bad">That code is not valid. Check it and try again.</div>' : '<p>Enter the 5-digit game PIN or the 8-character code your teacher gave you, or scan the QR code on the board.</p>') +
+    if (c && c.exam) { location.replace('../#x/' + c.code); return; }
+    app.innerHTML = '<div class="wrap narrow" style="padding:36px 0"><div class="panel"><h3>Join a class activity or exam</h3>' + (code ? '<div class="notice bad">That code is not valid. Check it and try again.</div>' : '<p>Enter the 5-digit game PIN or the 8-character code your teacher gave you, or scan the QR code on the board.</p>') +
       '<form class="join-box" id="jf2" style="max-width:none"><input id="jc2" maxlength="10" placeholder="PIN or CODE" autocomplete="off"><button class="btn gold" type="submit">Join</button></form></div></div>';
     $('#jf2').onsubmit = function (e) { e.preventDefault(); joinSubmit($('#jc2').value); };
   }

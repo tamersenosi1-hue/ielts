@@ -407,3 +407,23 @@ mark.hl{background:var(--e-hl);color:var(--e-hl-ink);cursor:pointer;padding:0}
 .wbox .wb{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.wbox .wb span{border:1px solid #999;border-radius:6px;padding:3px 10px;background:#fff;font-weight:600}
 .hbox .ex{margin:8px 0 0}.rnav{display:flex;gap:10px;justify-content:space-between;margin:18px 0 30px}
 .lone{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.lone span{font-weight:600}.lnote{font-weight:700;color:#0d6b6e}#lstop{margin-left:8px}
+
+/* teacher controls: the pause and teacher buttons stay on every game screen */
+.ap-top{position:sticky;top:0;z-index:4;background:#0a0f24}
+.ap-btns{display:inline-flex;gap:8px;align-items:center;flex-wrap:nowrap}
+.ap-btns .btn{white-space:nowrap}
+.ap-btns .btn:not(.gold){background:#fff;color:#0d0f14}
+.actplay.is-paused::after{content:"⏸ Paused";position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:4;background:#ffc400;color:#0a0a0c;font-weight:800;font-size:22px;border-radius:99px;padding:10px 26px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.actplay.is-paused .ap-timer{opacity:.5}
+.dock-btn{position:fixed;right:18px;bottom:18px;z-index:200;box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:17px;padding:14px 20px}
+.head-cta .btn.teach{background:#ffc400;border-color:#ffc400;color:#0a0a0c}
+.part-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:8px}
+.part-row small{display:block;color:var(--muted);font-size:12.5px;line-height:1.3}
+.ls-part{font-size:18px;color:#0b3fb5;font-weight:800;margin:2px 0 6px}
+.ls-qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;text-align:left}
+.ls-qs>div{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 14px}
+.ls-qs span{display:block;margin-top:3px;opacity:.95}.ls-qs i{font-style:normal;font-weight:800;color:#ffc400}
+@media(max-width:700px){.ap-top{padding:8px 10px;gap:8px}.actplay.lv .ap-top{flex-wrap:wrap}.ap-btns{gap:6px}}
+.code-grid{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:center}
+@media(max-width:560px){.code-grid{grid-template-columns:1fr}}
+.lv-set select{color:#0a0a0c;background:#fff}

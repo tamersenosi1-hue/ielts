@@ -87,6 +87,20 @@
     for (var i = 7; i >= 0; i--) { s += ALPHA[Number((v >> BigInt(i * 5)) & 31n)]; }
     return s.slice(0, 4) + '-' + s.slice(4);
   };
+  /* full-exam codes: the 'skill' and 'parts' bits say which papers the class takes; 'ind' = practice mode */
+  G.PAPERS = [
+    { k: 'all', skill: 'rw', parts: 3, secs: ['listening', 'reading', 'writing'], name: 'Full exam: Listening + Reading + Writing', min: 170 },
+    { k: 'lr', skill: 'ls', parts: 2, secs: ['listening', 'reading'], name: 'Listening + Reading', min: 105 },
+    { k: 'rw', skill: 'ls', parts: 3, secs: ['reading', 'writing'], name: 'Reading + Writing', min: 130 },
+    { k: 'l', skill: 'ls', parts: 1, secs: ['listening'], name: 'Listening only', min: 40 },
+    { k: 'r', skill: 'rw', parts: 1, secs: ['reading'], name: 'Reading only', min: 65 },
+    { k: 'w', skill: 'rw', parts: 2, secs: ['writing'], name: 'Writing only', min: 65 }
+  ];
+  G.EXAM_COUNT = 15;
+  G.makeExamCode = function (o) {
+    var p = G.PAPERS.filter(function (x) { return x.k === o.papers; })[0];
+    return p && o.exam >= 1 && o.exam <= G.EXAM_COUNT ? G.makeCode({ skill: p.skill, parts: p.parts, exam: o.exam, startMs: o.startMs, durMin: o.durMin, showAns: o.showAns, ind: o.practice }) : null;
+  };
   G.parseCode = function (str) {
     var s = String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (s.length !== 8) { return null; }
@@ -110,32 +124,12 @@
       if (dur < 1 || slot > 287 || !(w.ACTS && w.ACTS.some(function (x) { return x.n === aid; }))) { return null; }
       return { code: s.slice(0, 4) + '-' + s.slice(4), skill: 'rw', exam: 0, parts: 0, showAns: true, ind: false, act: aid, startMs: startMs, endMs: startMs + dur * 300000, durMin: dur * 5, tsec: [0, 15, 30, 60][tIdx] };
     }
-    if (exam < 1 || exam > 10 || parts > 3 || dur < 1 || slot > 287) { return null; }
-    return { code: s.slice(0, 4) + '-' + s.slice(4), skill: skill, exam: exam, parts: parts, showAns: !!showAns, ind: !!ind, act: 0, startMs: startMs, endMs: startMs + dur * 300000, durMin: dur * 5 };
-  };
-  /* personal student codes: session code + 4 characters (seat 1-1023 + check) */
-  function seatPart(base, seat) {
-    var ck = parseInt(G.hash(base + '#' + seat, 3), 36) % 1024, v = (seat << 10) | ck, o = '';
-    for (var i = 3; i >= 0; i--) { o += ALPHA[(v >> (i * 5)) & 31]; }
-    return o;
-  }
-  G.seatCode = function (code, seat) { return code + '-' + seatPart(code.replace('-', ''), seat); };
-  // accepts 8 chars (class code) or 12 chars (personal code) -> {c, seat} | null
-  G.parseStudent = function (str) {
-    var s = String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (s.length === 8) { var c = G.parseCode(s); return c ? { c: c, seat: 0 } : null; }
-    if (s.length !== 12) { return null; }
-    var c2 = G.parseCode(s.slice(0, 8)); if (!c2) { return null; }
-    var v = 0; for (var i = 8; i < 12; i++) { var k = ALPHA.indexOf(s[i]); if (k < 0) { return null; } v = (v << 5) | k; }
-    var seat = v >> 10; if (seat < 1 || s.slice(8) !== seatPart(s.slice(0, 8), seat)) { return null; }
-    return { c: c2, seat: seat };
+    if (exam > G.EXAM_COUNT || dur < 1 || slot > 287) { return null; }
+    var paper = G.PAPERS.filter(function (x) { return x.skill === skill && x.parts === parts; })[0];
+    return { code: s.slice(0, 4) + '-' + s.slice(4), act: 0, exam: exam, papers: paper.k, secs: paper.secs, name: paper.name, showAns: !!showAns, practice: !!ind, startMs: startMs, endMs: startMs + dur * 300000, durMin: dur * 5 };
   };
   G.makeActCode = function (id, startMs, durMin, tIdx) {
     var k = id - 1, d = Math.round(durMin / 5); if (d < 1 || d > 15) { return null; } return G.makeCode({ skill: (k >> 6) & 1 ? 'ls' : 'rw', exam: (k & 15) + 1, parts: 0, showAns: !!(k & 16), ind: !!(k & 32), startMs: startMs, durMin: (d + 16 * (tIdx || 0)) * 5 });
-  };
-  G.partNames = function (skill, parts) {
-    var a = skill === 'rw' ? ['Reading', 'Writing'] : ['Listening', 'Speaking'];
-    return parts === 3 ? a[0] + ' + ' + a[1] : parts === 1 ? a[0] + ' only' : a[1] + ' only';
   };
 
   /* ---------- result codes (student -> teacher) ---------- */
