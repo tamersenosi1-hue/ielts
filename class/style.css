@@ -431,3 +431,15 @@ mark.hl{background:var(--e-hl);color:var(--e-hl-ink);cursor:pointer;padding:0}
 /* Dr. Tamer's photo on the teacher buttons and headings */
 .t-face{width:22px;height:22px;border-radius:50%;object-fit:cover;flex:0 0 auto;margin:-3px 0}
 h3 .t-face{width:44px;height:44px;margin:0 6px 0 0;vertical-align:middle}
+/* student pass cards (print) */
+#passprint{display:none}
+#psync,#pout{scroll-margin-top:84px}
+@media(max-width:600px){#psync,#pout{scroll-margin-top:170px}}
+@media print{
+  body.print-passes>*:not(#passprint){display:none!important}
+  body.print-passes{background:#fff}
+  body.print-passes #passprint{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+  .pcard{display:grid;grid-template-columns:40mm 1fr;gap:4mm;align-items:center;border:1px solid #999;border-radius:3mm;padding:3mm;break-inside:avoid;color:#000}
+  .pcard svg{width:40mm;height:40mm;display:block}
+  .pcard b{display:block;font-size:13pt;margin:1mm 0}.pcard span,.pcard small{display:block;font-size:8.5pt;line-height:1.35}
+}
