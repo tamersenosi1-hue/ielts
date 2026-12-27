@@ -1616,7 +1616,7 @@ function renderSignIn(msg,prefill){
     ${avatarHTML('xl')}
     <div class="eyebrow" style="margin-top:12px">${esc(PROFILE.brand)}</div>
     <h1 class="page-h" style="margin:4px 0 6px">CD IELTS Practice Room</h1>
-    <p class="muted" style="margin:0 0 16px">${classExamHash()?'Sign in to start your class exam. ':''}Type the personal code that ${esc(PROFILE.name)} gave you, or scan your QR code.</p>
+    <p class="muted" style="margin:0 0 16px">Type the personal code or the class exam code that ${esc(PROFILE.name)} gave you, or scan your QR code.</p>
     <label for="si-code" class="si-l">Your code</label>
     <input id="si-code" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX" value="${esc(prefill||'')}">
     <label for="si-name" class="si-l">Your name <span class="muted">(optional)</span></label>
@@ -1630,12 +1630,16 @@ function renderSignIn(msg,prefill){
   const go_=async()=>{
     const code=$('#si-code').value;if(!code.trim()){$('#si-msg').textContent='Type your code first.';return}
     const b=$('#si-go');b.disabled=true;b.textContent='Checking…';
+    if(window.PassCode&&!PassCode.parse(code)&&code.replace(/[^a-z0-9]/gi,'').length===8){ // perhaps a class exam code
+      let x=null;try{x=(await loadClassCore()).parseCode(code)}catch(e){}
+      if(x&&x.exam){go('x',true,x.code);return}
+    }
     const r=await checkSession(code,true);
     if(!r.ok){b.disabled=false;b.textContent='Sign in';$('#si-msg').textContent=r.msg;return}
     if(!r.owner&&ACCESS.reportUrl&&$('#si-ok')&&!$('#si-ok').checked){b.disabled=false;b.textContent='Sign in';$('#si-msg').textContent='Please tick the box to continue.';return}
     if(ACCESS.reportUrl&&!r.owner)store.set('consent',1);
     store.set('access',{code:r.owner?r.code:code});const n=$('#si-name').value.trim();store.set('student',n);if(n&&S.cand&&!S.cand.name){S.cand.name=n;store.set('cand',S.cand)}
-    AUTH=r;if(!classExamHash())try{history.replaceState(null,'',location.pathname+location.search+'#home')}catch(e){}
+    AUTH=r;try{history.replaceState(null,'',location.pathname+location.search+'#home')}catch(e){}
     reportVisit();route(true);
   };
   $('#si-go').onclick=go_;
@@ -1650,7 +1654,8 @@ async function accessInit(){
     if(r.ok){store.set('access',{code:c});AUTH=r;reportVisit();try{history.replaceState(null,'',location.pathname+location.search+'#home')}catch(e){}return true}
     renderSignIn(r.msg,c);return false}
   const sv=store.get('access',null);
-  if(sv&&sv.code){const r=await checkSession(sv.code);if(r.ok){AUTH=r;reportVisit();reportFlush();return true}renderSignIn(r.msg,'');return false}
+  if(sv&&sv.code){const r=await checkSession(sv.code);if(r.ok){AUTH=r;reportVisit();reportFlush();return true}if(classExamHash())return true;renderSignIn(r.msg,'');return false}
+  if(classExamHash())return true;
   renderSignIn('');return false;
 }
 function signOut(){store.set('access',null);AUTH=null;if(SP)spCleanup();renderSignIn('')}
@@ -3388,7 +3393,7 @@ function clsWireCode(code){const b=$('#x-copy');if(b)b.onclick=()=>copyText(code
 window.addEventListener('beforeunload',e=>{if(X&&X.cls&&X.root){e.preventDefault();e.returnValue=''}});
 
 function renderView(view,sub){
-  if(ACCESS.required&&!AUTH){VIEW='';renderSignIn('');return}
+  if(ACCESS.required&&!AUTH&&view!=='x'){VIEW='';renderSignIn('');return} // a class exam opens with the teacher's exam code alone
   if(SP)spCleanup();
   stopExam();if(X&&!X.root)X=null;
   document.body.style.overflow='';
