@@ -441,5 +441,5 @@ h3 .t-face{width:44px;height:44px;margin:0 6px 0 0;vertical-align:middle}
   body.print-passes #passprint{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
   .pcard{display:grid;grid-template-columns:40mm 1fr;gap:4mm;align-items:center;border:1px solid #999;border-radius:3mm;padding:3mm;break-inside:avoid;color:#000}
   .pcard svg{width:40mm;height:40mm;display:block}
-  .pcard b{display:block;font-size:13pt;margin:1mm 0}.pcard span,.pcard small{display:block;font-size:8.5pt;line-height:1.35}
+  .pcard b{display:block;font-size:13pt;margin:1mm 0}.pcard b.pc{font-family:Consolas,monospace;letter-spacing:.1em}.pcard span,.pcard small{display:block;font-size:8.5pt;line-height:1.35}
 }
