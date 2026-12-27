@@ -20,7 +20,7 @@
       app.innerHTML = '<div class="wrap narrow" style="padding:34px 0"><div class="panel"><h3><img class="t-face" src="teacher-face.jpg" alt=""> Teacher area</h3><div class="row"><label>PIN</label><input id="ep" type="password" inputmode="numeric" autocomplete="off"></div><button class="btn primary" id="gop">Enter</button> <button class="btn ghost small" id="rst">Forgot PIN?</button></div></div>';
       var go = function () { if (G.hash($('#ep').value.trim(), 7) === pin) { unlocked = true; G.pages.teacher(app); } else { U.toast('Wrong PIN'); } };
       $('#gop').onclick = go; $('#ep').addEventListener('keydown', function (e) { if (e.key === 'Enter') { go(); } });
-      $('#rst').onclick = function () { U.confirm('Reset teacher area?', 'This deletes the PIN, saved sessions, imported results, marks, and the student pass list and key on this device. Passes already given out keep working.', 'Erase and reset', function () { ['pinh', 'sessions', 'results', 'marks', 'asessions', 'actres', 'passes'].forEach(function (k) { localStorage.removeItem('ieltsc.' + k); }); G.passes.dropKey(); localStorage.removeItem('ieltsc.pinh'); unlocked = false; G.pages.teacher(app); }, true); };
+      $('#rst').onclick = function () { U.confirm('Reset teacher area?', 'This deletes the PIN, saved sessions, imported results, marks, and the student pass list on this device. Passes already given out keep working.', 'Erase and reset', function () { ['pinh', 'sessions', 'results', 'marks', 'asessions', 'actres', 'passes'].forEach(function (k) { localStorage.removeItem('ieltsc.' + k); }); localStorage.removeItem('ieltsc.pinh'); unlocked = false; G.pages.teacher(app); }, true); };
       return;
     }
     var tabs = [['act', '🎮 Class activity'], ['exam', '📝 Full exam'], ['scores', '📊 Student scores'], ['passes', '🔑 Student passes'], ['settings', 'Settings & backup']];
@@ -112,7 +112,7 @@
   function tExam(b) {
     var now = G.omanNowParts(), mm = Math.ceil((+now.t.slice(3) + 1) / 5) * 5, hh = +now.t.slice(0, 2); if (mm >= 60) { mm -= 60; hh = (hh + 1) % 24; }
     var nums = []; for (var i = 1; i <= G.EXAM_COUNT; i++) { nums.push(i); }
-    b.innerHTML = '<div class="panel"><h3>📝 Run a full exam in class</h3><p class="muted" style="margin-top:0">Choose a practice test. Students scan the QR code on the board, sign in with their student pass if they are not signed in yet, and take the exam on their own device. At the end each student sends you a result code.</p>' +
+    b.innerHTML = '<div class="panel"><h3>📝 Run a full exam in class</h3><p class="muted" style="margin-top:0">Choose a practice test. Students scan the QR code on the board, sign in with their student code if they are not signed in yet, and take the exam on their own device. At the end each student sends you a result code.</p>' +
       '<div class="row"><label>Exam</label><select id="ex">' + nums.map(function (n) { return '<option value="' + n + '">Practice Test ' + n + '</option>'; }).join('') + '</select></div>' +
       '<div class="row"><label>Papers</label><select id="pp">' + G.PAPERS.map(function (p) { return '<option value="' + p.k + '">' + E(p.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="row"><label>How they take it</label><select id="pm"><option value="0">Exam conditions – timed, the recording plays once</option><option value="1">Practice – students can pause and replay</option></select></div>' +
