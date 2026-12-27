@@ -1563,6 +1563,15 @@ async function revokeState(id){
   let first=store.get('access-first',0);if(!first){first=Date.now();store.set('access-first',first)}
   return {revoked:false,stale:Date.now()-first>grace};
 }
+/* the teacher's sheet script answers about one pass: [cancelled, new last moment], or nothing if it was never changed */
+function sheetPass(id){const c=store.get('pass-live',null);return c&&c.id===id?c:null}
+async function sheetAsk(id){
+  if(!/^https:\/\/script\.google\.com\//.test(ACCESS.reportUrl||''))return;
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  try{const r=await fetch(ACCESS.reportUrl+'?a=pass&id='+id,{cache:'no-store',signal:c.signal}),j=await r.json();
+    if(j&&j.ok===true)store.set('pass-live',{id,at:Date.now(),has:!!j.p,off:!!(j.p&&j.p[0]),to:+(j.p&&j.p[1])||0})}catch(e){}
+  clearTimeout(t);
+}
 const OWN_PFX='OWNER-SESSION:';
 async function ownerHash(pw,saltHex){
   const salt=new Uint8Array((saltHex.match(/../g)||[]).map(h=>parseInt(h,16)));
@@ -1585,10 +1594,14 @@ async function checkSession(code){
   store.set('seen',Math.max(now,seen));
   const omanDay=t=>new Date(t).toLocaleDateString('en-GB',{timeZone:'Asia/Muscat',day:'numeric',month:'long',year:'numeric'});
   if(now<v.iat-36e5)return {ok:false,msg:'This code starts on '+omanDay(v.iat)+'. If that day has come, check the date and time on your device.'};
-  const rs=await revokeState(v.id);
-  if(rs.revoked)return {ok:false,msg:'This code has been cancelled by your teacher. Please contact them.'};
-  if(rs.until)v.exp=rs.until; // the teacher changed the last day (Class Room > Student passes)
-  if(now>v.exp)return {ok:false,msg:'This code ended on '+omanDay(v.exp)+'. Ask your teacher for a new code.'};
+  const rs=await revokeState(v.id),ends=v.exp;
+  // what the teacher last chose in Class Room > Student passes: the sheet's word first, then revoked.json
+  const judge=()=>{const s=sheetPass(v.id),t=s&&s.has?s:{off:rs.revoked,to:rs.until};v.exp=t.to||ends;
+    return t.off?'This code has been cancelled by your teacher. Please contact them.':Date.now()>v.exp?'This code ended on '+omanDay(v.exp)+'. Ask your teacher for a new code.':''};
+  let no=judge();const kept=sheetPass(v.id);
+  if(no||!kept){await sheetAsk(v.id);no=judge()}
+  else if(now-kept.at>6e4)sheetAsk(v.id).then(()=>{const m=judge();if(!AUTH||AUTH.id!==v.id)return;AUTH.exp=v.exp;if(m&&!(X&&X.root)&&!(SP&&SP.live)){AUTH=null;store.set('access',null);renderSignIn(m,'')}}); // checked in the background, so the page opens at once
+  if(no)return {ok:false,msg:no};
   if(rs.stale)return {ok:false,msg:'Please connect to the internet once so your access can be checked.'};
   return Object.assign(v,{code});
 }
