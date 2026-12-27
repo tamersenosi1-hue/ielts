@@ -1,11 +1,12 @@
 /* Teacher area > Student passes: personal codes and QR codes that open the IELTS Practice Room for a limited time.
    The code format is in passcode.js, like the study passes on the GE3 site. Longer codes (IELTS-...) given out earlier still work.
-   Cancelled passes and changed end dates are published in ../revoked.json, which every student device checks. */
+   Cancelled passes and changed end dates are saved through the teacher's Google Sheet script (the site's reportUrl), and student
+   devices ask it about their own pass. ../revoked.json is the older way; the sheet wins for every pass it knows. */
 (function (w) {
   'use strict';
   var G = w.GE3, U = G.ui, E = G.esc, $ = U.$, $$ = U.$$;
   var DAY = 86400000;
-  var P = G.passes = {}, live = null, liveErr = false; // live = the revoked.json students see now
+  var P = G.passes = {}, live = null, liveErr = false; // live = what student devices see now
 
   try { w.indexedDB.deleteDatabase('ielts-teacher'); } catch (e) {} // the first version kept a signing key here; it is not needed now
 
@@ -42,7 +43,45 @@
 
   /* ---- the published list ---- */
   function cleanLive(j) { return { revoked: (j && Array.isArray(j.revoked) ? j.revoked : []).map(function (x) { return String(x).toLowerCase(); }), until: j && j.until && typeof j.until === 'object' ? j.until : {} }; }
-  function loadLive() { return fetch('../revoked.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) { throw 0; } return r.json(); }).then(function (j) { live = cleanLive(j); liveErr = false; adopt(); }).catch(function () { live = null; liveErr = true; }); }
+
+  /* ---- the Google Sheet script: '' = not checked, 'off' = cannot be reached, 'old' = script without passes, 'nokey' = needs the teacher key, 'on' ---- */
+  var sheet = '', sheetUrl = '';
+  function key() { return String(G.store.get('sheetkey', '') || ''); }
+  function findSheet() {
+    return sheetUrl ? Promise.resolve(sheetUrl) : fetch('../index.html').then(function (r) { return r.text(); }).then(function (t) {
+      var u = JSON.parse(/<script type="application\/json" id="access">([\s\S]*?)<\/script>/.exec(t)[1]).reportUrl || '';
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) { throw new Error('nourl'); } sheetUrl = u; return u;
+    });
+  }
+  function ask(q, body) { // -> parsed answer, or an error whose message is 'net' or 'old'
+    return findSheet().then(function (u) {
+      var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 20000), o = { cache: 'no-store', signal: c.signal };
+      if (body) { o.method = 'POST'; o.headers = { 'Content-Type': 'text/plain;charset=utf-8' }; o.body = JSON.stringify(body); }
+      return fetch(u + q, o).then(function (r) { return r.text(); }).then(function (x) { clearTimeout(t); return x; }, function (e) { clearTimeout(t); throw e; });
+    }).catch(function () { throw new Error('net'); }).then(function (x) { try { return JSON.parse(x); } catch (e) { throw new Error('old'); } });
+  }
+  function teacher(k, act, rows) { return ask('', { v: 1, type: 'teacher', key: k, act: act, rows: rows || [] }).then(function (j) { if (!j || j.ok !== true) { throw new Error(j && j.err === 'key' ? 'key' : 'net'); } return j.passes || {}; }); }
+  function loadSheet() { // -> the passes saved in the sheet ({} when it is not connected)
+    var p = key() ? teacher(key(), 'list').then(function (x) { sheet = 'on'; return x; }) : ask('?a=ping').then(function (j) { sheet = j && j.ok ? 'nokey' : 'old'; return {}; });
+    return p.catch(function (e) { sheet = e.message === 'key' ? 'nokey' : e.message === 'old' ? 'old' : 'off'; return null; });
+  }
+  function overlay(base, ps) { // the sheet's word replaces the file's for each pass it knows
+    Object.keys(ps).forEach(function (id) { base.revoked = base.revoked.filter(function (x) { return x !== id; }); delete base.until[id]; if (ps[id][0]) { base.revoked.push(id); } if (ps[id][1]) { base.until[id] = ps[id][1]; } });
+    return base;
+  }
+  function loadLive() {
+    var file = fetch('../revoked.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) { throw 0; } return r.json(); });
+    return Promise.all([file, loadSheet()]).then(function (a) {
+      live = cleanLive(a[0]); if (a[1]) { overlay(live, a[1]); } liveErr = false;
+      if (sheet === 'on' || sheet === 'old') { adopt(); } // otherwise the sheet may know changes that we cannot see
+    }).catch(function () { live = null; liveErr = true; });
+  }
+  // save every change made here that is not live yet
+  function push() {
+    var rows = all().filter(function (r) { return r.p; }).map(function (r) { return [r.id, r.off ? 1 : 0, r.to !== r.to0 ? r.to : 0]; });
+    if (!rows.length) { return Promise.resolve(0); }
+    return teacher(key(), 'set', rows).then(function (ps) { sheet = 'on'; if (live) { overlay(live, ps); } else { live = overlay({ revoked: [], until: {} }, ps); } adopt(); return rows.length; });
+  }
   // the website is the truth for every pass that has no unpublished change here (it may have been changed on another device)
   function adopt() {
     var a = all(), ch = false;
@@ -80,10 +119,10 @@
 
   /* ---- the tab ---- */
   P.tab = function (b) {
-    b.innerHTML = '<div id="psync"></div><div id="pform"></div><div id="pout"></div><div id="plist"></div><div id="psite"></div><div id="ptools"></div>';
+    b.innerHTML = '<div id="psync"></div><div id="pform"></div><div id="pout"></div><div id="plist"></div><div id="psite"></div><div id="pconn"></div><div id="ptools"></div>';
     var open = null;
     form(); site(); tools();
-    loadLive().then(function () { if ($('#plist')) { list(); sync(); } }); list();
+    loadLive().then(function () { if ($('#plist')) { if (open) { show(open); } list(); conn(); if (sheet === 'on' && pending()) { send(); } else { sync(); } } }); list();
 
     function form() {
       $('#pform').innerHTML = '<div class="panel"><h3>🔑 Create student passes</h3><p class="muted" style="margin-top:0">Each student gets a personal code and a QR code. They scan the QR, or type the code on the sign-in page, and can use the IELTS Practice Room until the last day. Then it stops by itself.</p>' +
@@ -107,7 +146,12 @@
       };
     }
     function rowsOf(bt) { return all().filter(function (r) { return r.b === bt; }); }
-    function edit(ids, fn) { var a = all(); a.forEach(function (r) { if (ids.indexOf(r.id) >= 0) { fn(r); r.p = 1; } }); save(a); show(open); list(); sync(); }
+    function edit(ids, fn) { var a = all(); a.forEach(function (r) { if (ids.indexOf(r.id) >= 0) { fn(r); r.p = 1; } }); save(a); show(open); list(); if (sheet === 'on') { send(); } else { sync(); if ($('#psync').firstChild) { $('#psync').scrollIntoView({ behavior: 'smooth' }); } } }
+    function pending() { return all().some(function (r) { return r.p; }); }
+    function send() {
+      $('#psync').innerHTML = '<div class="notice">Saving…</div>';
+      push().then(function () { U.toast('Saved. It works on the site now.'); }).catch(function (e) { sheet = e.message === 'key' ? 'nokey' : e.message === 'old' ? 'old' : sheet; }).then(function () { if ($('#psync')) { if (open) { show(open); } list(); sync(); conn(); } });
+    }
     function show(bt) {
       open = bt; var rs = rowsOf(bt), o = $('#pout'); if (!rs.length) { open = null; o.innerHTML = ''; return; }
       o.innerHTML = '<div class="panel" style="border:2px solid #d4112b"><span class="eyebrow">Student passes</span><h3>' + (rs[0].grp ? E(rs[0].grp) + ' · ' : '') + rs.length + ' student' + (rs.length === 1 ? '' : 's') + '</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" id="ppr">🖨 Print QR cards</button><button class="btn" id="pca">Copy all names + codes</button><button class="btn" id="pcd">Change last day for all</button><button class="btn ghost" id="pcl">Close</button></div><div class="tw"><table class="t"><thead><tr><th>Student</th><th>Code</th><th>Valid (Oman time)</th><th>Status</th><th></th></tr></thead><tbody>' +
@@ -120,7 +164,7 @@
       $('#pcd').onclick = function () { period(rs.filter(function (r) { return !r.off; })); };
       $('#pcl').onclick = function () { open = null; o.innerHTML = ''; };
       on('data-q', qr); on('data-c', function (r) { U.copy(link(r), 'Link copied'); }); on('data-e', function (r) { period([r]); });
-      on('data-k', function (r) { U.confirm('Cancel access for ' + r.nm + '?', 'Their pass stops working after you publish the change (one short step at the top of this page).', 'Cancel access', function () { edit([r.id], function (x) { x.off = true; }); $('#psync').scrollIntoView({ behavior: 'smooth' }); }, true); });
+      on('data-k', function (r) { U.confirm('Cancel access for ' + r.nm + '?', sheet === 'on' ? 'Their pass stops working straight away. You can give access back later.' : 'Their pass stops working after the change is saved on the website.', 'Cancel access', function () { edit([r.id], function (x) { x.off = true; }); }, true); });
       on('data-r', function (r) { edit([r.id], function (x) { x.off = false; }); });
     }
     function qr(r) {
@@ -133,7 +177,7 @@
       $('#plg', m.el).onclick = function () {
         var v = $('#pld', m.el).value, t = v ? G.omanMs(v, '00:00') + DAY - 1000 : 0;
         if (!t || rows.some(function (r) { return t <= r.from; })) { $('#ple', m.el).innerHTML = '<div class="notice bad">The last day must be on or after the first day.</div>'; return; }
-        m.close(); edit(rows.map(function (r) { return r.id; }), function (x) { x.to = t; }); $('#psync').scrollIntoView({ behavior: 'smooth' });
+        m.close(); edit(rows.map(function (r) { return r.id; }), function (x) { x.to = t; });
       };
     }
     function list() {
@@ -148,12 +192,29 @@
     function sync() {
       var el = $('#psync'); if (!el) { return; }
       var dirty = all().some(function (r) { return r.p; }), changed = all().some(function (r) { return r.off || r.to !== r.to0; });
+      if (sheet === 'on' || sheet === 'nokey' || sheet === 'off') {
+        el.innerHTML = !dirty ? '' : '<div class="notice warn"><b>Your change is not saved yet.</b> ' + (sheet === 'nokey' ? 'Type your teacher key under <b>One-click changes</b> below, and it is saved.' : 'Your Google Sheet could not be reached. Check your internet connection. <button class="btn small" id="psa">Try again</button>') + '</div>';
+        if ($('#psa')) { $('#psa').onclick = function () { if (sheet === 'on') { send(); } else { P.tab(b); } }; }
+        return;
+      }
+      if (!sheet) { el.innerHTML = ''; return; }
       if (!live) { el.innerHTML = liveErr && dirty ? '<div class="notice warn">Could not check which changes are live on the website. Connect to the internet and open this tab again.</div>' : ''; return; }
       var want = P.wanted(live); if (same(want, live)) { el.innerHTML = changed ? '<div class="notice ok">✅ All cancelled passes and changed dates are live on the website.</div>' : ''; return; }
       var m = /^https:\/\/([^.\/]+)\.github\.io\/([^\/#?]+)/.exec(U.mainUrl()), url = m ? 'https://github.com/' + m[1] + '/' + m[2] + '/edit/main/revoked.json' : 'https://github.com/';
       el.innerHTML = '<div class="panel" style="border:2px solid #ffc400"><h3>⚠️ Publish your changes</h3><p style="margin-top:0">You cancelled a pass or changed a last day. Students see it after this step:</p><ol style="margin:0 0 12px 18px;padding:0;line-height:1.6"><li>Click <b>Copy the new list</b>.</li><li>Click <b>Open the file on GitHub</b>. Select everything there, paste, and click <b>Commit changes</b>.</li><li>Wait about two minutes, then click <b>Check again</b>.</li></ol><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="psc">1. Copy the new list</button><a class="btn" target="_blank" rel="noopener" href="' + E(url) + '">2. Open the file on GitHub</a><button class="btn" id="psr">3. Check again</button></div></div>';
       $('#psc').onclick = function () { U.copy(JSON.stringify({ updated: new Date().toISOString(), revoked: want.revoked, until: want.until }, null, 1) + '\n', 'List copied'); };
       $('#psr').onclick = function () { loadLive().then(function () { if (!$('#psync')) { return; } if (open) { show(open); } list(); sync(); if ($('#psr')) { U.toast('Not live yet. Try again in a minute.'); } }); };
+    }
+    function conn() {
+      var el = $('#pconn'); if (!el) { return; }
+      if (sheet === 'on') { el.innerHTML = '<div class="notice ok">✅ One-click changes are on. Cancelled passes and new last days are saved in your Google Sheet and work straight away. <button class="btn small" id="pko">Disconnect this device</button></div>'; $('#pko').onclick = function () { G.store.set('sheetkey', ''); sheet = 'nokey'; conn(); }; return; }
+      if (sheet !== 'old' && sheet !== 'nokey') { el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="panel" style="margin-top:20px;border:2px solid #0a3a9c"><h3>☁️ One-click changes</h3>' + (sheet === 'old' ? '<p style="margin:0">Your Google Sheet still has the old script. Put the new script in it once, and cancelling a pass or changing its last day takes one click. Then open this tab again.</p>' :
+        '<p class="muted" style="margin-top:0">Type your teacher key once on this device. It is in the <b>Settings</b> tab of your Google Sheet.</p><div class="row"><label for="pkk">Teacher key</label><input id="pkk" autocomplete="off" maxlength="20" style="text-transform:uppercase;letter-spacing:.08em"></div><button class="btn primary" id="pkc">Connect</button><div id="pkm"></div>') + '</div>';
+      if ($('#pkc')) { $('#pkc').onclick = function () {
+        var k = $('#pkk').value.trim().toUpperCase(), btn = this; if (!k) { return; } btn.disabled = true; $('#pkm').innerHTML = '<div class="notice">Connecting…</div>';
+        teacher(k, 'list').then(function () { G.store.set('sheetkey', k); U.toast('Connected'); if ($('#pconn')) { P.tab(b); } }).catch(function (e) { if (!$('#pkm')) { return; } btn.disabled = false; $('#pkm').innerHTML = '<div class="notice bad">' + (e.message === 'key' ? 'This key is not correct. Copy it again from the Settings tab of your sheet.' : 'Your Google Sheet could not be reached. Try again in a minute.') + '</div>'; });
+      }; }
     }
     function site() {
       var url = U.mainUrl();
@@ -170,7 +231,7 @@
     function tools() {
       $('#ptools').innerHTML = '<div class="panel" style="margin-top:20px"><h3>More</h3><p class="muted" style="margin-top:0">This list is kept in this browser. It is included in Settings &amp; backup → Create backup.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ptn">Copy IDs + names for my progress sheet</button><label class="btn" for="pti">Add codes from my old admin page</label><input type="file" id="pti" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></div></div>';
       $('#ptn').onclick = function () { U.copy(all().map(function (r) { return r.id + '\t' + r.nm; }).join('\n'), 'Copied. Paste it into the Names tab of your sheet.'); };
-      $('#pti').onchange = function () { var f = this.files[0]; if (!f) { return; } f.text().then(function (t) { var n = P.merge(JSON.parse(t)); U.toast(n + ' code' + (n === 1 ? '' : 's') + ' added'); if (live) { adopt(); } list(); sync(); }).catch(function () { U.toast('That is not the codes backup file'); }); this.value = ''; };
+      $('#pti').onchange = function () { var f = this.files[0]; if (!f) { return; } f.text().then(function (t) { var n = P.merge(JSON.parse(t)); U.toast(n + ' code' + (n === 1 ? '' : 's') + ' added'); if (live) { adopt(); } list(); if (sheet === 'on' && pending()) { send(); } else { sync(); } }).catch(function () { U.toast('That is not the codes backup file'); }); this.value = ''; };
     }
   };
 })(window);
