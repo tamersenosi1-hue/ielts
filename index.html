@@ -1580,7 +1580,7 @@ async function ownerHash(pw,saltHex){
   return Array.from(bits).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 function ownerOk(){const n=Date.now();return {ok:true,owner:true,id:'owner',iat:n,exp:n+3153600000000,code:OWN_PFX+ACCESS.ownerHash}}
-async function checkSession(code){
+async function checkSession(code,signingIn){
   if(ACCESS.ownerHash&&ACCESS.ownerSalt){
     if(String(code).indexOf(OWN_PFX)===0)return String(code)===OWN_PFX+ACCESS.ownerHash?ownerOk():{ok:false,msg:'Please sign in again.'};
     if(!/^\s*IELTS-/i.test(code)&&window.crypto&&crypto.subtle){
@@ -1599,7 +1599,7 @@ async function checkSession(code){
   const judge=()=>{const s=sheetPass(v.id),t=s&&s.has?s:{off:rs.revoked,to:rs.until};v.exp=t.to||ends;
     return t.off?'This code has been cancelled by your teacher. Please contact them.':Date.now()>v.exp?'This code ended on '+omanDay(v.exp)+'. Ask your teacher for a new code.':''};
   let no=judge();const kept=sheetPass(v.id);
-  if(no||!kept){await sheetAsk(v.id);no=judge()}
+  if(no||!kept||signingIn){await sheetAsk(v.id);no=judge()}
   else if(now-kept.at>6e4)sheetAsk(v.id).then(()=>{const m=judge();if(!AUTH||AUTH.id!==v.id)return;AUTH.exp=v.exp;if(m&&!(X&&X.root)&&!(SP&&SP.live)){AUTH=null;store.set('access',null);renderSignIn(m,'')}}); // checked in the background, so the page opens at once
   if(no)return {ok:false,msg:no};
   if(rs.stale)return {ok:false,msg:'Please connect to the internet once so your access can be checked.'};
@@ -1630,7 +1630,7 @@ function renderSignIn(msg,prefill){
   const go_=async()=>{
     const code=$('#si-code').value;if(!code.trim()){$('#si-msg').textContent='Type your code first.';return}
     const b=$('#si-go');b.disabled=true;b.textContent='Checking…';
-    const r=await checkSession(code);
+    const r=await checkSession(code,true);
     if(!r.ok){b.disabled=false;b.textContent='Sign in';$('#si-msg').textContent=r.msg;return}
     if(!r.owner&&ACCESS.reportUrl&&$('#si-ok')&&!$('#si-ok').checked){b.disabled=false;b.textContent='Sign in';$('#si-msg').textContent='Please tick the box to continue.';return}
     if(ACCESS.reportUrl&&!r.owner)store.set('consent',1);
@@ -1645,7 +1645,7 @@ async function accessInit(){
   if(!ACCESS.required||!ACCESS.pub){AUTH={open:true};return true}
   const m=location.hash.match(/login=([^&]+)/);
   if(m){let c='';try{c=decodeURIComponent(m[1])}catch(e){c=m[1]}
-    const r=await checkSession(c);
+    const r=await checkSession(c,true);
     if(r.ok&&!r.owner&&ACCESS.reportUrl&&!store.get('consent',0)){renderSignIn('Please read the notice below and tick the box to continue.',c);return false}
     if(r.ok){store.set('access',{code:c});AUTH=r;reportVisit();try{history.replaceState(null,'',location.pathname+location.search+'#home')}catch(e){}return true}
     renderSignIn(r.msg,c);return false}
